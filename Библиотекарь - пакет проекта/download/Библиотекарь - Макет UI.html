@@ -1,0 +1,1872 @@
+<!DOCTYPE html>
+<html lang="ru" data-theme="light">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Библиотекарь — макет интерфейса</title>
+<!--
+  Кликабельный макет UI «Библиотекарь» (статическая страница, без сборки и без сети).
+  Назначение: компоновка экранов и цветовая схема (монохромная шкала, две темы).
+  Функционал не реализован: действия показывают состояние или уведомление.
+  Основание: «Библиотекарь - UI анализ и предложения.md» (3.2, 4.x, 5–12) и «Библиотекарь - описание UI.md».
+  Палитра проверена скриптом scripts/ui_palette_contrast.py (WCAG 2.x, контраст текста >= 4.5:1).
+-->
+<style>
+/* ============ 1. Токены: шкала серого и темы ============ */
+:root{
+  --g0:#ffffff;--g1:#f5f5f5;--g2:#ebebeb;--g3:#b4b4b4;--g4:#a3a3a3;
+  --g5:#757575;--g6:#595959;--g7:#454545;--g8:#1c1c1c;--g9:#121212;
+  --font:-apple-system,BlinkMacSystemFont,"Segoe UI",Roboto,"Helvetica Neue",Arial,"Noto Sans","PingFang SC","Microsoft YaHei",sans-serif;
+  --mono:ui-monospace,SFMono-Regular,Menlo,Consolas,"Liberation Mono",monospace;
+  --rail-w:56px;--list-w:280px;--header-h:56px;--mockbar-h:0px;
+  --r-s:6px;--r-m:8px;--r-l:10px;
+}
+html[data-theme="light"]{--btn-disabled-bg:var(--g2);--btn-disabled-fg:var(--g6);--btn-disabled-border:var(--g3);
+  --bg-app:var(--g1);--bg-surface:var(--g0);--bg-mark:var(--g2);
+  --border:var(--g2);--border-control:var(--g5);
+  --fg-disabled:var(--g4);--fg-placeholder:var(--g5);--fg-secondary:var(--g6);--fg-primary:var(--g8);
+  --btn-bg:var(--g8);--btn-fg:var(--g0);
+  --hover:var(--g1);--hover-chrome:var(--g2);--skeleton:var(--g2);
+  color-scheme:light;
+}
+html[data-theme="dark"]{--btn-disabled-bg:var(--g7);--btn-disabled-fg:var(--g3);--btn-disabled-border:var(--g6);
+  --bg-app:var(--g9);--bg-surface:var(--g8);--bg-mark:var(--g7);
+  --border:var(--g7);--border-control:var(--g4);
+  --fg-disabled:var(--g5);--fg-placeholder:var(--g4);--fg-secondary:var(--g3);--fg-primary:var(--g0);
+  --btn-bg:var(--g0);--btn-fg:var(--g9);
+  --hover:var(--g7);--hover-chrome:var(--g7);--skeleton:var(--g7);
+  color-scheme:dark;
+}
+
+/* ============ 2. Базовое ============ */
+*,*::before,*::after{box-sizing:border-box}
+html{-webkit-text-size-adjust:100%}
+body{margin:0;font-family:var(--font);font-size:.94rem;line-height:1.5;color:var(--fg-primary);background:var(--bg-app);padding-bottom:var(--mockbar-h);-webkit-font-smoothing:antialiased}
+img,svg,canvas,video{max-width:100%;height:auto}
+button{font:inherit;color:inherit;cursor:pointer}
+input,select,textarea{font:inherit;color:inherit}
+a{color:inherit}
+h1,h2,h3,h4{margin:0;line-height:1.25;font-weight:600}
+p{margin:0}
+ul,ol{margin:0;padding:0;list-style:none}
+:focus-visible{outline:2px solid var(--fg-primary);outline-offset:2px}
+[hidden]{display:none!important}
+.sr{position:absolute;width:1px;height:1px;overflow:hidden;clip:rect(0 0 0 0);white-space:nowrap}
+.spacer{flex:1 1 auto}
+.muted{color:var(--fg-secondary)}
+.small{font-size:.84rem}
+.xs{font-size:.78rem}
+.mono{font-family:var(--mono);font-size:.86em}
+.row{display:flex;align-items:center;gap:8px;flex-wrap:wrap}
+.ic{width:18px;height:18px;flex:none;fill:none;stroke:currentColor;stroke-width:1.75;stroke-linecap:round;stroke-linejoin:round}
+.ic-s{width:14px;height:14px;stroke-width:2}
+.ic-l{width:22px;height:22px}
+.spin{display:inline-block;width:16px;height:16px;flex:none;border:2px solid var(--border-control);border-top-color:var(--fg-primary);border-radius:50%;animation:rot .8s linear infinite}
+@keyframes rot{to{transform:rotate(360deg)}}
+@media(prefers-reduced-motion:reduce){.spin{animation-duration:2s}.skel::after{animation:none}.list{transition:none}}
+
+/* видимость по ролям */
+body:not([data-role="admin"]) .only-admin{display:none!important}
+body[data-role="anon"] .only-auth{display:none!important}
+body:not([data-role="anon"]) .only-anon{display:none!important}
+
+/* подсказки (только для элементов с .tip) */
+.tip{position:relative}
+.tip::after{content:attr(data-tip);position:absolute;left:calc(100% + 10px);top:50%;transform:translateY(-50%);background:var(--g9);color:var(--g0);padding:4px 9px;border-radius:4px;font-size:.78rem;font-weight:400;white-space:nowrap;z-index:50;pointer-events:none;display:none}
+.tip:hover::after,.tip:focus-visible::after{display:block}
+.tip--b::after{left:50%;top:calc(100% + 8px);transform:translateX(-50%)}
+.tip--r::after{left:auto;right:0;top:calc(100% + 8px);transform:none}
+
+/* ============ 3. Кнопки, поля, чипы ============ */
+.btn{display:inline-flex;align-items:center;justify-content:center;gap:.4em;min-height:36px;max-width:100%;padding:0 14px;border:1px solid var(--border-control);border-radius:var(--r-s);background:var(--bg-surface);color:var(--fg-primary);font-size:.9rem;text-decoration:none;white-space:nowrap}
+.btn:hover{background:var(--hover)}
+.btn-primary{background:var(--btn-bg);color:var(--btn-fg);border-color:var(--btn-bg)}
+.btn-primary:hover{background:var(--btn-bg);opacity:.86}
+.btn-ghost{border-color:transparent;background:transparent}
+.btn-ghost:hover{background:var(--hover)}
+.btn-link{border:0;background:none;padding:0;min-height:32px;text-decoration:underline;text-underline-offset:3px;color:var(--fg-primary);font-size:.88rem}
+.btn-sm{min-height:32px;padding:0 10px;font-size:.84rem}
+.btn[disabled],.btn.is-disabled{color:var(--btn-disabled-fg);border-color:var(--btn-disabled-border);background:var(--btn-disabled-bg);cursor:not-allowed;opacity:1}
+.icon-btn{width:36px;height:36px;min-height:36px;padding:0;border:1px solid transparent;background:transparent;border-radius:var(--r-s);display:inline-flex;align-items:center;justify-content:center;color:var(--fg-secondary)}
+.icon-btn:hover{background:var(--hover);color:var(--fg-primary)}
+.icon-btn[aria-pressed="true"]{color:var(--fg-primary);background:var(--hover);box-shadow:inset 0 0 0 1px var(--border-control)}
+.input{width:100%;min-height:36px;padding:7px 10px;border:1px solid var(--border-control);border-radius:var(--r-s);background:var(--bg-surface);color:var(--fg-primary)}
+.input::placeholder{color:var(--fg-placeholder);opacity:1}
+.input:disabled,.input[readonly]{color:var(--fg-secondary);border-color:var(--border);background:var(--bg-app)}
+.input[readonly]{color:var(--fg-primary);background:var(--bg-app)}
+textarea.input{resize:vertical;min-height:72px;line-height:1.45}
+select.input{appearance:none;padding-right:30px;background-image:linear-gradient(45deg,transparent 50%,var(--fg-secondary) 50%),linear-gradient(135deg,var(--fg-secondary) 50%,transparent 50%);background-position:calc(100% - 15px) 15px,calc(100% - 10px) 15px;background-size:5px 5px;background-repeat:no-repeat}
+.check{display:flex;align-items:center;gap:10px;min-height:32px;cursor:pointer;min-width:0}
+.check input + *{min-width:0}
+.check input{width:18px;height:18px;margin:0;accent-color:var(--fg-primary);flex:none}
+.check input:disabled{accent-color:var(--fg-disabled)}
+.seg{display:inline-flex;align-self:flex-start;border:1px solid var(--border-control);border-radius:var(--r-s);overflow:hidden}
+.seg label{position:relative;display:inline-flex}
+.seg input{position:absolute;opacity:0;inset:0;margin:0}
+.seg span{display:inline-flex;align-items:center;min-height:34px;padding:0 12px;font-size:.86rem;color:var(--fg-secondary);cursor:pointer;white-space:nowrap}
+@media(max-width:767.98px){.seg{flex-wrap:wrap}.seg span{white-space:normal}}
+.seg label + label span{border-left:1px solid var(--border-control)}
+.seg input:checked + span{background:var(--btn-bg);color:var(--btn-fg)}
+.seg input:focus-visible + span{outline:2px solid var(--fg-primary);outline-offset:-3px}
+.chip{display:inline-flex;align-items:center;gap:.35em;padding:2px 9px;border:1px solid var(--border-control);border-radius:999px;font-size:.76rem;line-height:1.5;color:var(--fg-secondary);white-space:nowrap}
+.chip--mark{background:var(--bg-mark);border-color:var(--bg-mark);color:var(--fg-primary)}
+.chip .ic{width:13px;height:13px}
+.st{display:inline-flex;align-items:center;gap:.4em;font-size:.84rem;color:var(--fg-secondary);white-space:nowrap;min-width:0}
+.row > .st{white-space:normal}
+.st .ic{width:16px;height:16px}
+.st--ok .ic,.st--part .ic,.st--err .ic,.st--off .ic{color:var(--fg-primary)}
+.st--off{color:var(--fg-secondary)}
+.table-wrap{overflow-x:auto;max-width:100%;border:1px solid var(--border);border-radius:var(--r-m)}
+table{width:100%;border-collapse:collapse;font-size:.88rem}
+th{text-align:left;font-weight:600;color:var(--fg-secondary);padding:9px 12px;border-bottom:1px solid var(--border);white-space:nowrap;background:var(--bg-app)}
+td{padding:9px 12px;border-bottom:1px solid var(--border);vertical-align:top}
+tr:last-child td{border-bottom:0}
+.num{text-align:right;font-variant-numeric:tabular-nums;white-space:nowrap}
+
+/* ============ 4. Оболочка: шапка, рельса, список, рабочая область ============ */
+.topbar{position:sticky;top:0;z-index:30;display:flex;align-items:center;gap:6px;height:var(--header-h);padding:0 10px 0 6px;background:var(--bg-app);border-bottom:1px solid var(--border)}
+.brand{font-weight:700;font-size:clamp(1.02rem,1rem + .3vw,1.15rem);padding:0 6px;white-space:nowrap}
+.topbar__right{margin-left:auto;display:flex;align-items:center;gap:4px}
+@media(max-width:767.98px){#hdr-new .ic-s + *{display:none}}
+#btn-list{display:none}
+@media(max-width:1279.98px){body:not([data-view="monitoring"]):not([data-view="palette"]) #btn-list{display:inline-flex}}
+body.list-collapsed:not([data-view="monitoring"]):not([data-view="palette"]) #btn-list{display:inline-flex}
+.banner{display:flex;align-items:flex-start;gap:10px;padding:9px 16px;background:var(--bg-surface);border-bottom:1px solid var(--border-control);font-size:.88rem}
+.banner .ic{margin-top:2px}
+.banner .btn{margin-left:auto}
+.body{display:flex;align-items:stretch;min-height:calc(100vh - var(--header-h) - var(--mockbar-h))}
+.rail{flex:0 0 var(--rail-w);width:var(--rail-w);display:flex;flex-direction:column;align-items:center;gap:6px;padding:10px 0;background:var(--bg-app);border-right:1px solid var(--border)}
+.rail button{width:40px;height:40px;display:inline-flex;align-items:center;justify-content:center;border:0;border-radius:var(--r-s);background:transparent;color:var(--fg-secondary)}
+.rail button .ic-l{width:22px;height:22px}
+.rail button:hover{background:var(--hover-chrome);color:var(--fg-primary)}
+.rail button[aria-current="page"]{background:var(--btn-bg);color:var(--btn-fg)}
+.rail__split{width:28px;height:1px;background:var(--border-control);margin:4px 0}
+.list{flex:0 0 var(--list-w);width:var(--list-w);display:none;flex-direction:column;background:var(--bg-app);border-right:1px solid var(--border);min-height:0;position:relative}
+body[data-view="search"] .list-history,body[data-view="kbs"] .list-kbs,body[data-view="users"] .list-users{display:flex}
+.list__head{display:flex;flex-direction:column;gap:8px;padding:12px;border-bottom:1px solid var(--border)}
+.list__head .row{gap:6px}
+.list__scroll{flex:1 1 auto;overflow:auto;min-height:0;padding-bottom:8px}
+.work{flex:1 1 auto;min-width:0;display:flex;flex-direction:column;background:var(--bg-surface);position:relative}
+.view{display:none;flex-direction:column;flex:1 1 auto;min-width:0}
+body[data-view="search"] .view-search,body[data-view="kbs"] .view-kbs,body[data-view="users"] .view-users,
+body[data-view="settings"] .view-settings,body[data-view="monitoring"] .view-monitoring,body[data-view="palette"] .view-palette,
+body[data-view="setup-page"] .view-setup-page,body[data-view="down"] .view-down{display:flex}
+.work__head{display:flex;flex-wrap:wrap;align-items:center;gap:8px 12px;padding:clamp(10px,2vw,16px) clamp(12px,3vw,28px);border-bottom:1px solid var(--border);background:var(--bg-app)}
+.work__head h1{font-size:clamp(1.05rem,1rem + .6vw,1.3rem)}
+.work__body{flex:1 1 auto;overflow:auto;padding:clamp(12px,2.5vw,24px) clamp(12px,3vw,28px);display:flex;flex-direction:column;gap:16px}
+.backdrop{display:none;position:fixed;inset:0;z-index:38;background:var(--g9);opacity:.5;border:0;padding:0}
+body.list-open .backdrop{display:block}
+
+/* панель просмотра документа */
+.viewer{display:none;flex-direction:column;flex:1 1 50%;min-width:0;background:var(--bg-surface);border-left:1px solid var(--border);position:relative;z-index:35}
+body.viewer-open .viewer{display:flex}
+body.viewer-open .list{display:none!important}
+.viewer__bar{display:flex;align-items:center;gap:4px;padding:6px 8px 6px 14px;background:var(--bg-app);border-bottom:1px solid var(--border)}
+.viewer__title{flex:1 1 auto;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;font-weight:600;font-size:.92rem}
+.viewer__title .ic{vertical-align:-4px;margin-right:4px}
+.viewer__tools{display:flex;flex-wrap:wrap;gap:8px;padding:8px 14px;border-bottom:1px solid var(--border);background:var(--bg-surface);position:sticky;top:0;z-index:2}
+.viewer__doc{flex:1 1 auto;overflow:auto;padding:clamp(14px,3vw,28px) clamp(14px,4vw,40px) 48px;font-size:.95rem;line-height:1.6}
+.viewer__doc h1{font-size:clamp(1.15rem,1.05rem + .7vw,1.45rem);margin-bottom:4px}
+.viewer__doc h2{font-size:1.05rem;margin:22px 0 6px}
+.viewer__doc h3{font-size:.95rem;margin:16px 0 4px}
+.viewer__doc p{margin:0 0 8px;max-width:76ch}
+.doc-crumb{font-size:.82rem;color:var(--fg-secondary);margin-bottom:14px}
+.toc{padding:8px 14px;border-bottom:1px solid var(--border);background:var(--bg-app);columns:2;column-gap:24px;font-size:.86rem}
+.toc li{padding:3px 0;break-inside:avoid}
+.toc a{text-decoration:none}
+.toc a:hover{text-decoration:underline}
+.toc .lvl2{padding-left:14px}
+
+/* сворачивание списка и выдвижные панели */
+@media(min-width:1280px){
+  body.list-collapsed .list{display:none!important}
+}
+@media(min-width:1200px){
+  body.viewer-max .viewer{position:fixed;inset:0;z-index:45;flex:none;padding-bottom:var(--mockbar-h)}
+  body.viewer-max .viewer .viewer__doc{padding-bottom:24px}
+  .viewer #btn-max{display:inline-flex}
+}
+@media(max-width:1199.98px){
+  body.viewer-open .viewer{position:fixed;inset:0;z-index:45;flex:none;padding-bottom:var(--mockbar-h)}
+  .viewer #btn-max{display:none}
+}
+#hdr-user{display:none}
+@media(max-width:1279.98px){#hdr-user{display:inline-flex}}
+body.list-collapsed #hdr-user,body[data-view="monitoring"] #hdr-user,body[data-view="palette"] #hdr-user{display:inline-flex}
+@media(max-width:1279.98px){
+  .list{position:fixed;top:var(--header-h);bottom:var(--mockbar-h);left:0;z-index:40;transform:translateX(-105%);transition:transform .2s ease;box-shadow:0 0 0 1px var(--border);max-width:84vw}
+  body.list-open .list{transform:none}
+}
+@media(max-width:767.98px){
+  .body{flex-direction:column}
+  .rail{flex:none;width:100%;flex-direction:row;justify-content:space-around;padding:6px 4px;border-right:0;border-bottom:1px solid var(--border);position:sticky;top:var(--header-h);z-index:29}
+  .rail__split{width:1px;height:28px;margin:0 2px}
+  .list{top:calc(var(--header-h) + 53px)}
+  .tip--b::after,.rail .tip::after{display:none}
+  .banner .btn{margin-left:0}
+  .viewer__doc{padding:14px 14px 32px}
+  .toc{columns:1}
+}
+
+/* ============ 5. Панель списка: история, базы, пользователи ============ */
+.hgroup{font-size:.74rem;font-weight:600;text-transform:uppercase;letter-spacing:.05em;color:var(--fg-secondary);padding:12px 12px 4px}
+.hitem{display:flex;gap:8px;width:100%;text-align:left;padding:8px 12px;border:0;background:transparent;line-height:1.35;color:var(--fg-primary)}
+.hitem time{color:var(--fg-secondary);font-size:.82rem;flex:none;font-variant-numeric:tabular-nums;padding-top:1px}
+.hitem span{display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden;min-width:0}
+.hitem:hover{background:var(--hover-chrome)}
+.hitem[aria-current="true"]{background:var(--bg-surface);box-shadow:inset 3px 0 0 var(--fg-primary)}
+.hitem.is-gone span{color:var(--fg-secondary)}
+.hitem__flags{display:flex;gap:6px;align-items:center;color:var(--fg-secondary)}
+.list__foot{position:relative;margin-top:auto;border-top:1px solid var(--border);padding:8px}
+.userbtn{width:100%;display:flex;align-items:center;gap:8px;padding:8px 10px;border:1px solid var(--border-control);border-radius:var(--r-s);background:var(--bg-surface);color:var(--fg-primary);text-align:left}
+.userbtn:hover{background:var(--hover)}
+.userbtn .u-ava{width:24px;height:24px;border-radius:50%;background:var(--btn-bg);color:var(--btn-fg);display:inline-flex;align-items:center;justify-content:center;flex:none}
+.userbtn .u-ava .ic{width:14px;height:14px}
+.userbtn .u-name{flex:1 1 auto;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.pop{position:absolute;left:8px;right:8px;bottom:calc(100% + 6px);z-index:20;background:var(--bg-surface);border:1px solid var(--border-control);border-radius:var(--r-m);padding:4px;box-shadow:0 8px 24px rgba(0,0,0,.14)}
+.pop--down{top:calc(100% + 6px);bottom:auto;right:0;left:auto;min-width:200px}
+.pop__role{padding:8px 10px 6px;font-size:.82rem;color:var(--fg-secondary);border-bottom:1px solid var(--border);margin-bottom:4px}
+.pop button{width:100%;display:flex;align-items:center;gap:10px;padding:8px 10px;border:0;border-radius:var(--r-s);background:transparent;text-align:left;color:var(--fg-primary)}
+.pop button:hover{background:var(--hover)}
+.kitem{display:grid;grid-template-columns:auto minmax(0,1fr) auto;grid-template-rows:auto auto;gap:1px 12px;align-items:center;width:100%;padding:8px 12px;border:0;background:transparent;text-align:left;color:var(--fg-primary)}
+.kitem .k-ic{display:flex;gap:2px;color:var(--fg-secondary);grid-row:1/3}
+.kitem .k-ic .ic{width:16px;height:16px}
+.kitem .k-name{min-width:0;display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden;overflow-wrap:anywhere;font-weight:500}
+.kitem .k-n{color:var(--fg-secondary);font-size:.8rem;white-space:nowrap}
+.kitem .k-sub{grid-column:2/4;font-size:.78rem;color:var(--fg-secondary);text-wrap:balance}
+.kitem:hover{background:var(--hover-chrome)}
+.kitem[aria-current="true"]{background:var(--bg-surface);box-shadow:inset 3px 0 0 var(--fg-primary)}
+.bar{height:4px;border-radius:2px;background:var(--skeleton);overflow:hidden;margin-top:4px}
+.bar i{display:block;height:100%;background:var(--fg-secondary)}
+.kitem--proc .k-sub{color:var(--fg-primary)}
+.skel{height:12px;border-radius:4px;background:var(--skeleton);position:relative;overflow:hidden}
+.skel::after{content:"";position:absolute;inset:0;transform:translateX(-100%);background:linear-gradient(90deg,transparent,var(--bg-surface),transparent);animation:shimmer 1.4s infinite}
+@keyframes shimmer{to{transform:translateX(100%)}}
+.skel--w60{width:60%}.skel--w80{width:80%}.skel--w40{width:40%}
+
+/* ============ 6. Поиск ============ */
+.col{width:100%;max-width:760px;margin:0 auto;padding:clamp(12px,1.6vw,18px) clamp(12px,3vw,28px) 40px;display:flex;flex-direction:column;gap:16px}
+.ask{display:flex;flex-direction:column;gap:8px;border:1px solid var(--border-control);border-radius:var(--r-m);background:var(--bg-surface);padding:12px 12px 8px}
+.ask:focus-within{box-shadow:0 0 0 1px var(--border-control)}
+.ask textarea{border:0;background:transparent;min-height:72px;resize:vertical;padding:4px 2px;font-size:1.02rem;line-height:1.45}
+.ask textarea:focus{outline:none}
+.ask textarea::placeholder{color:var(--fg-placeholder)}
+.ask__foot{display:flex;flex-wrap:wrap;align-items:center;gap:6px 8px}
+.ask__meta{display:flex;justify-content:space-between;gap:8px 12px;font-size:.8rem;color:var(--fg-secondary);flex-wrap:wrap}
+.counter{white-space:nowrap;font-variant-numeric:tabular-nums}
+.dd{position:relative}
+.dd__menu{position:absolute;top:calc(100% + 6px);left:0;z-index:20;min-width:min(320px,86vw);background:var(--bg-surface);border:1px solid var(--border-control);border-radius:var(--r-m);padding:6px;box-shadow:0 8px 24px rgba(0,0,0,.14);display:none}
+.dd.open .dd__menu{display:block}
+.dd__opt{display:flex;align-items:center;gap:10px;min-height:36px;padding:4px 8px;border-radius:var(--r-s);cursor:pointer}
+.dd__opt:hover{background:var(--hover)}
+.dd__opt input{width:18px;height:18px;margin:0;accent-color:var(--fg-primary);flex:none}
+.dd__sep{height:1px;background:var(--border);margin:4px 0}
+.dd__foot{display:flex;justify-content:flex-end;gap:6px;padding:6px 4px 2px}
+.q-head__row{display:flex;flex-wrap:wrap;align-items:flex-start;gap:6px 10px}
+.q-head h1{font-size:clamp(1.12rem,1.02rem + .7vw,1.4rem);line-height:1.3;flex:1 1 300px;min-width:0}
+.q-meta{margin-top:6px;font-size:.86rem;color:var(--fg-secondary);display:flex;flex-wrap:wrap;gap:4px 12px}
+.q-meta #q-bases{flex-basis:100%}.q-meta #q-mode::before{content:"·";margin-right:12px;color:var(--fg-placeholder)}
+.rev{display:inline-flex;align-items:center;gap:2px;font-size:.82rem;color:var(--fg-secondary);white-space:nowrap}
+.sprog{display:flex;align-items:center;gap:12px;padding:12px 2px;font-size:.92rem}
+.block{border:1px solid var(--border);border-radius:var(--r-m);background:var(--bg-surface);overflow:hidden}
+.b-head{display:flex;align-items:flex-start;gap:8px;padding:10px 12px;background:var(--bg-app);border-bottom:1px solid var(--border)}
+.b-subs{flex:1 1 auto;display:flex;flex-direction:column;gap:4px;min-width:0;font-size:.94rem}
+.sub{display:flex;gap:8px;align-items:baseline;min-width:0}
+.sub .n{color:var(--fg-secondary);font-size:.82rem;flex:none;font-variant-numeric:tabular-nums}
+.sub--clar{margin-left:0;color:var(--fg-secondary)}
+.sub--clar .n{color:var(--fg-placeholder)}
+.b-edit{display:none;flex-direction:column;gap:8px;padding:10px 12px;border-bottom:1px solid var(--border)}
+.b-edit .input{min-height:34px;padding:5px 10px}
+.block.editing .b-subs,.block.editing .b-body,.block.editing .b-act{display:none}
+.block.editing .b-edit{display:flex}
+.b-body{padding:0 14px 12px}
+.b-meta{display:flex;flex-wrap:wrap;align-items:center;gap:6px 12px;padding:9px 0 4px;font-size:.84rem;color:var(--fg-secondary)}
+.b-skel{display:none;flex-direction:column;gap:10px;padding:12px 14px}
+.b-skel .skel{height:14px}
+.b-skel .skel:nth-child(2){width:85%}.b-skel .skel:nth-child(3){width:70%}
+.finding{padding:10px 0;border-top:1px solid var(--border)}
+.finding:first-child{border-top:0}
+.f-top{display:flex;flex-wrap:wrap;align-items:center;gap:6px 10px}
+.f-name{font-weight:600;overflow-wrap:anywhere}
+.f-crumb{font-size:.82rem;color:var(--fg-secondary);margin-top:2px;overflow-wrap:anywhere}
+.f-text{margin-top:6px;line-height:1.55;overflow-wrap:anywhere}
+mark{background:var(--bg-mark);color:inherit;padding:0 .15em;border-radius:2px}
+.f-actions{display:flex;gap:6px;margin-top:8px;flex-wrap:wrap}
+.f-actions .btn{min-height:32px;font-size:.84rem}
+body[data-search="snap"] .finding.is-gone .f-name{text-decoration:line-through}
+body[data-search="snap"] .finding.is-gone .f-name,body[data-search="snap"] .finding.is-gone .f-text{color:var(--fg-secondary)}
+body[data-search="snap"] .finding.is-gone mark{background:var(--bg-mark)}
+.gone-note{display:none;margin-top:6px;font-size:.84rem;color:var(--fg-secondary)}
+body[data-search="snap"] .finding.is-gone .f-actions,body.snap-stale .finding.is-gone .f-actions{display:none}
+body[data-search="snap"] .finding.is-gone .gone-note,body.snap-stale .finding.is-gone .gone-note{display:block}
+.more{display:none;padding:1px 5px;min-height:32px;font-size:.8rem;border:1px solid var(--border-control);border-radius:var(--r-s);background:transparent;color:var(--fg-secondary);align-self:flex-start}
+.finding.is-more{display:none}
+.block.expanded .finding.is-more{display:block}
+.block.expanded .more{display:none!important}
+.more{display:flex;align-items:center;gap:6px}
+.block:not(.expanded) .more{display:flex}
+.notice{display:flex;gap:12px;align-items:flex-start;padding:14px 16px;border:1px solid var(--border-control);border-radius:var(--r-m);background:var(--bg-surface)}
+.notice .ic{margin-top:2px;color:var(--fg-primary)}
+.notice__body{display:flex;flex-direction:column;gap:8px;min-width:0;flex:1 1 auto}
+.notice__body p{color:var(--fg-secondary)}
+.notice--mark{background:var(--bg-app);border-color:var(--border)}
+.notice--plain{border-style:dashed}
+.sfoot{display:flex;flex-wrap:wrap;align-items:center;gap:8px 12px;font-size:.84rem;color:var(--fg-secondary);padding-top:4px;border-top:1px solid var(--border)}
+.diag{border:1px solid var(--border);border-radius:var(--r-m);padding:12px 14px;display:flex;flex-direction:column;gap:10px}
+.diag h3{font-size:.94rem}
+
+/* ============ 7. Карточки кабинетов ============ */
+.card{display:flex;flex-direction:column;flex:1 1 auto;min-height:0}
+.card__head{display:flex;flex-wrap:wrap;align-items:center;gap:8px 12px;padding:clamp(12px,2.5vw,22px) clamp(12px,3vw,28px) 0}
+.card__head h1{font-size:clamp(1.15rem,1.05rem + .8vw,1.5rem);flex:1 1 100%;min-width:0;overflow-wrap:anywhere;margin-bottom:2px}
+.tabs{display:flex;gap:2px;overflow-x:auto;padding:6px clamp(12px,3vw,28px) 0;border-bottom:1px solid var(--border);margin-top:6px;scrollbar-width:thin}
+.tabs button{padding:9px 12px;border:0;border-bottom:2px solid transparent;background:transparent;color:var(--fg-secondary);white-space:nowrap;margin-bottom:-1px}
+.tabs button:hover{color:var(--fg-primary)}
+.tabs button[aria-selected="true"]{color:var(--fg-primary);border-bottom-color:var(--fg-primary);font-weight:600}
+.tabs button[disabled]{color:var(--fg-disabled);cursor:not-allowed}
+.card__body{flex:1 1 auto;overflow:auto;padding:clamp(12px,2.5vw,22px) clamp(12px,3vw,28px) 24px}
+.tabpane{display:none;flex-direction:column;gap:16px;max-width:1100px}
+.tabpane.is-cur{display:flex}
+.form{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,260px),1fr));gap:14px 22px}
+.field--wide{grid-column:1/-1}
+.field{display:flex;flex-direction:column;gap:5px;min-width:0}
+.field > .lbl{font-size:.86rem;color:var(--fg-secondary)}
+.field--full{grid-column:1/-1}
+.field .st{align-self:flex-start}
+.hint{font-size:.78rem;color:var(--fg-secondary)}
+.hint--ok{color:var(--fg-primary)}
+.fgroup{border:1px solid var(--border);border-radius:var(--r-m);padding:14px 16px;display:flex;flex-direction:column;gap:12px}
+.fgroup h3{font-size:.98rem}
+.fgroup h4{font-size:.88rem;color:var(--fg-secondary);font-weight:600;margin-top:4px}
+.card__foot{display:flex;flex-wrap:wrap;align-items:center;gap:8px 10px;padding:12px clamp(12px,3vw,28px);border-top:1px solid var(--border);background:var(--bg-surface);position:sticky;bottom:0;z-index:3}
+.dirty-flag{display:none;align-items:center;gap:6px;font-size:.84rem;color:var(--fg-secondary)}
+.dirty-flag .dot{width:8px;height:8px;border-radius:50%;background:var(--fg-primary);display:inline-block}
+.dirty-flag.on{display:inline-flex}
+.kv{display:grid;grid-template-columns:minmax(140px,220px) 1fr;gap:8px 16px;font-size:.9rem;max-width:860px}
+.kv dt{color:var(--fg-secondary)}
+.kv dd{margin:0;overflow-wrap:anywhere}
+.u-list{display:flex;flex-direction:column;gap:2px;border:1px solid var(--border);border-radius:var(--r-m);padding:6px;max-width:560px}
+.u-list .check{padding:4px 8px;border-radius:var(--r-s);margin:0}
+.u-list .check:hover{background:var(--hover)}
+.u-list .check small{color:var(--fg-secondary);margin-left:auto}
+
+/* ============ 8. Настройки ============ */
+.set-wrap{display:grid;grid-template-columns:minmax(190px,250px) 1fr;flex:1 1 auto;min-height:0}
+.set-nav{background:var(--bg-app);border-right:1px solid var(--border);padding:10px;display:flex;flex-direction:column;gap:2px;overflow:auto;min-width:0}
+@media(max-width:900px){.set-wrap{grid-template-columns:minmax(0,1fr)}.set-nav{flex-direction:row;flex-wrap:wrap;overflow:visible;border-right:0;border-bottom:1px solid var(--border)}.set-nav button{white-space:nowrap}}
+.set-nav button{text-align:left;padding:9px 12px;border:0;border-radius:var(--r-s);background:transparent;color:var(--fg-secondary);display:flex;align-items:center;gap:8px}
+.set-nav button:hover{background:var(--hover-chrome);color:var(--fg-primary)}
+.set-nav button[aria-current="true"]{background:var(--bg-surface);color:var(--fg-primary);font-weight:600;box-shadow:inset 3px 0 0 var(--fg-primary)}
+.set-nav .warn{width:8px;height:8px;border-radius:50%;background:var(--fg-primary);margin-left:auto}
+.set-body{overflow:auto;padding:clamp(12px,2.5vw,24px) clamp(12px,3vw,28px) 32px;display:flex;flex-direction:column;gap:18px;min-width:0}
+.set-sec{display:none;flex-direction:column;gap:16px;max-width:1000px}
+.set-sec.is-cur{display:flex}
+.set-sec h2{font-size:clamp(1.1rem,1.02rem + .6vw,1.35rem)}
+.set-sec .intro{color:var(--fg-secondary);max-width:80ch}
+.checklist{border:1px solid var(--border-control);border-radius:var(--r-m);overflow:hidden}
+.checklist__head{display:flex;flex-wrap:wrap;gap:8px 12px;align-items:center;padding:12px 16px;background:var(--bg-app);border-bottom:1px solid var(--border);font-weight:600}
+.chk{display:flex;align-items:flex-start;gap:12px;padding:11px 16px;border-bottom:1px solid var(--border);cursor:pointer}
+.chk:last-child{border-bottom:0}
+.chk input{width:18px;height:18px;margin:2px 0 0;accent-color:var(--fg-primary);flex:none}
+.chk .t{flex:1 1 auto;min-width:0}
+.chk .t small{display:block;color:var(--fg-secondary)}
+.chk.done .t{color:var(--fg-secondary)}
+.chk.done .t strong{text-decoration:line-through}
+.chk .chip{margin-top:2px}
+.res-line{display:none;align-items:center;gap:8px;font-size:.84rem;color:var(--fg-secondary);min-height:20px}
+.res-line.show{display:flex}
+.mono-ro{font-family:var(--mono);font-size:.86em}
+
+/* ============ 9. Мониторинг ============ */
+.tiles{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,210px),1fr));gap:12px}
+.tile{border:1px solid var(--border);border-radius:var(--r-m);padding:12px 14px;display:flex;flex-direction:column;gap:4px;background:var(--bg-surface)}
+.tile b{font-size:1.25rem;font-weight:600}
+.tile .lbl{font-size:.8rem;color:var(--fg-secondary)}
+.filters{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,170px),1fr));gap:8px 12px;align-items:end}
+.filters .field{gap:3px}
+.filters .input{min-height:34px}
+.log td:first-child{white-space:nowrap;font-variant-numeric:tabular-nums}
+.subtabs{display:flex;gap:6px;flex-wrap:wrap}
+.subtabs button{padding:7px 12px;border:1px solid var(--border-control);border-radius:999px;background:var(--bg-surface);color:var(--fg-primary);font-size:.86rem}
+.subtabs button[aria-pressed="true"]{background:var(--btn-bg);color:var(--btn-fg);border-color:var(--btn-bg)}
+
+/* ============ 10. Страницы состояний, диалоги, уведомления ============ */
+.center{flex:1 1 auto;display:flex;align-items:center;justify-content:center;padding:24px 16px 48px}
+.panel{width:100%;max-width:440px;border:1px solid var(--border);border-radius:var(--r-l);background:var(--bg-surface);padding:clamp(18px,4vw,28px);display:flex;flex-direction:column;gap:14px}
+.panel h1{font-size:clamp(1.15rem,1.05rem + .7vw,1.4rem)}
+.panel p{color:var(--fg-secondary)}
+.panel .field{gap:5px}
+dialog.dlg{border:1px solid var(--border);border-radius:var(--r-l);padding:0;width:min(92vw,440px);background:var(--bg-surface);color:var(--fg-primary);box-shadow:0 16px 48px rgba(0,0,0,.28)}
+dialog.dlg::backdrop{background:rgba(18,18,18,.55)}
+.dlg__body{padding:20px 22px;display:flex;flex-direction:column;gap:14px}
+.dlg__body h2{font-size:1.15rem}
+.dlg__actions{display:flex;justify-content:flex-end;gap:8px;padding-top:6px;flex-wrap:wrap}
+.dlg .kv{grid-template-columns:1fr;gap:2px}
+.toast{position:fixed;left:50%;bottom:calc(var(--mockbar-h) + 16px);transform:translate(-50%,8px);background:var(--btn-bg);color:var(--btn-fg);padding:10px 16px;border-radius:var(--r-m);opacity:0;transition:opacity .18s,transform .18s;z-index:70;max-width:min(92vw,520px);font-size:.88rem;line-height:1.4;pointer-events:none;box-shadow:0 8px 24px rgba(0,0,0,.2)}
+.toast.show{opacity:1;transform:translate(-50%,0)}
+
+/* ============ 11. Вид «Палитра и токены» (только для макета) ============ */
+.pal{display:flex;flex-direction:column;gap:22px;max-width:1100px}
+.pal h2{font-size:1.1rem}
+.pal-scale{display:grid;grid-template-columns:repeat(10,minmax(0,1fr));gap:6px}
+.pal-sw{border:1px solid var(--border-control);border-radius:var(--r-s);min-height:92px;padding:8px;font-size:.8rem;display:flex;flex-direction:column;justify-content:space-between;line-height:1.3}
+.pal-sw b{font-weight:600;font-size:.9rem}
+@media(max-width:640px){.pal-scale{grid-template-columns:repeat(5,minmax(0,1fr))}}
+.swatches{display:flex;flex-wrap:wrap;gap:10px;align-items:center}
+.sw{display:inline-flex;align-items:center;gap:6px;border:1px solid var(--border-control);border-radius:var(--r-s);padding:8px 12px;font-size:.84rem}
+.sw i{width:14px;height:14px;border-radius:3px;border:1px solid var(--border-control);display:inline-block}
+.state-demo{display:flex;flex-wrap:wrap;gap:10px 22px;border:1px solid var(--border);border-radius:var(--r-m);padding:14px 16px}
+
+/* ============ 12. Панель макета (не часть интерфейса) ============ */
+.mockbar{position:fixed;left:0;right:0;bottom:0;z-index:60;background:var(--g9);color:var(--g0);border-top:2px dashed var(--g4);padding:8px 10px;font-size:.8rem;font-family:var(--font)}
+.mockbar__row{display:flex;flex-wrap:wrap;gap:6px 14px;align-items:center}
+.mockbar__title{display:flex;align-items:center;gap:10px;font-weight:600;cursor:pointer;user-select:none;padding:2px 0}
+.mockbar__title small{font-weight:400;color:var(--g3)}
+.mgroup{display:flex;align-items:center;gap:6px;flex-wrap:wrap}
+.mgroup > span{color:var(--g3)}
+.mseg{display:inline-flex;border:1px solid var(--g5);border-radius:var(--r-s);overflow:hidden}
+.mseg button{background:transparent;color:var(--g0);border:0;padding:5px 9px;min-height:32px}
+.mseg button + button{border-left:1px solid var(--g5)}
+.mseg button[aria-pressed="true"]{background:var(--g0);color:var(--g9);font-weight:600}
+.mseg button:hover{background:var(--g7)}
+.mseg button[aria-pressed="true"]:hover{background:var(--g0)}
+.msel{background:var(--g9);color:var(--g0);border:1px solid var(--g5);border-radius:var(--r-s);padding:5px 8px;min-height:32px;max-width:100%}
+.mockbar__panel{display:none;padding-top:8px}
+.mockbar.expanded .mockbar__panel{display:block}
+.mockbar .mnote{color:var(--g3);width:100%}
+</style>
+</head>
+<body data-role="admin" data-state="ready" data-view="search" data-search="result" data-kb="card" data-user="card" data-set="models" data-mon="state">
+<!-- Спрайт иконок: только SVG-фигуры, без Unicode-значков (UI-документ, разд. 12) -->
+<svg width="0" height="0" style="position:absolute" aria-hidden="true" focusable="false">
+  <symbol id="i-search" viewBox="0 0 24 24"><circle cx="11" cy="11" r="7"/><path d="M16.5 16.5 21 21"/></symbol>
+  <symbol id="i-book" viewBox="0 0 24 24"><path d="M12 5.5C10.5 4 8 3.5 4 3.5v15c4 0 6.5.5 8 2 1.5-1.5 4-2 8-2v-15c-4 0-6.5.5-8 2z"/><path d="M12 5.5v15"/></symbol>
+  <symbol id="i-users" viewBox="0 0 24 24"><circle cx="9" cy="8" r="3.5"/><path d="M2.5 20c0-3.6 2.9-6 6.5-6s6.5 2.4 6.5 6"/><circle cx="17.5" cy="9" r="2.5"/><path d="M16.5 14.2c2.9.3 5 2.4 5 5.3"/></symbol>
+  <symbol id="i-sliders" viewBox="0 0 24 24"><path d="M4 7h16M4 12h16M4 17h16"/><circle cx="9" cy="7" r="2.2"/><circle cx="15" cy="12" r="2.2"/><circle cx="8" cy="17" r="2.2"/></symbol>
+  <symbol id="i-pulse" viewBox="0 0 24 24"><path d="M3 12h4l3-8 4 16 3-8h4"/></symbol>
+  <symbol id="i-clock" viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><path d="M12 7v5l3.5 2"/></symbol>
+  <symbol id="i-chev-d" viewBox="0 0 24 24"><path d="m6 9 6 6 6-6"/></symbol>
+  <symbol id="i-chev-l" viewBox="0 0 24 24"><path d="m15 6-6 6 6 6"/></symbol>
+  <symbol id="i-chev-r" viewBox="0 0 24 24"><path d="m9 6 6 6-6 6"/></symbol>
+  <symbol id="i-plus" viewBox="0 0 24 24"><path d="M12 5v14M5 12h14"/></symbol>
+  <symbol id="i-x" viewBox="0 0 24 24"><path d="M6 6l12 12M18 6 6 18"/></symbol>
+  <symbol id="i-pencil" viewBox="0 0 24 24"><path d="M4 20h4L18.5 9.5a2.1 2.1 0 0 0-3-3L5 17z"/><path d="M13.5 8.5l3 3"/></symbol>
+  <symbol id="i-download" viewBox="0 0 24 24"><path d="M12 4v11"/><path d="m7 11 5 4.5 5-4.5"/><path d="M5 20h14"/></symbol>
+  <symbol id="i-eye" viewBox="0 0 24 24"><path d="M2.5 12s3.5-6 9.5-6 9.5 6 9.5 6-3.5 6-9.5 6-9.5-6-9.5-6z"/><circle cx="12" cy="12" r="2.5"/></symbol>
+  <symbol id="i-ext" viewBox="0 0 24 24"><path d="M14 4h6v6"/><path d="M20 4 11 13"/><path d="M18 14v5a1 1 0 0 1-1 1H5a1 1 0 0 1-1-1V7a1 1 0 0 1 1-1h5"/></symbol>
+  <symbol id="i-max" viewBox="0 0 24 24"><path d="M4 9V4h5M15 4h5v5M20 15v5h-5M9 20H4v-5"/></symbol>
+  <symbol id="i-min" viewBox="0 0 24 24"><path d="M9 4v5H4M20 9h-5V4M15 20v-5h5M4 15h5v5"/></symbol>
+  <symbol id="i-check" viewBox="0 0 24 24"><path d="m5 12.5 4.5 4.5L19 7.5"/></symbol>
+  <symbol id="i-alert" viewBox="0 0 24 24"><path d="M12 3.5 22 20H2z"/><path d="M12 9.5v5"/><path d="M12 17.2v.3"/></symbol>
+  <symbol id="i-skip" viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><path d="M8 12h8"/></symbol>
+  <symbol id="i-half" viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><path d="M12 3a9 9 0 0 1 0 18z" fill="currentColor" fill-opacity=".3" stroke="none"/></symbol>
+  <symbol id="i-lock" viewBox="0 0 24 24"><rect x="5" y="11" width="14" height="9" rx="1.5"/><path d="M8 11V8a4 4 0 0 1 8 0v3"/></symbol>
+  <symbol id="i-globe" viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><path d="M3 12h18"/><path d="M12 3c2.5 2.5 3.5 5.5 3.5 9s-1 6.5-3.5 9c-2.5-2.5-3.5-5.5-3.5-9s1-6.5 3.5-9z"/></symbol>
+  <symbol id="i-refresh" viewBox="0 0 24 24"><path d="M20 12a8 8 0 1 1-2.6-5.9"/><path d="M20 4v5h-5"/></symbol>
+  <symbol id="i-trash" viewBox="0 0 24 24"><path d="M4.5 7h15M9.5 7V4.5h5V7M6.5 7l1 13h9l1-13"/><path d="M10 11v5M14 11v5"/></symbol>
+  <symbol id="i-user" viewBox="0 0 24 24"><circle cx="12" cy="8" r="3.5"/><path d="M5 20c0-3.6 3.1-6 7-6s7 2.4 7 6"/></symbol>
+  <symbol id="i-logout" viewBox="0 0 24 24"><path d="M10 4H5a1 1 0 0 0-1 1v14a1 1 0 0 0 1 1h5"/><path d="M14 8l4 4-4 4M18 12H9"/></symbol>
+  <symbol id="i-key" viewBox="0 0 24 24"><circle cx="8" cy="15" r="4"/><path d="M11 12l9-9M16 7l3 3M13.5 9.5l2.5 2.5"/></symbol>
+  <symbol id="i-copy" viewBox="0 0 24 24"><rect x="9" y="9" width="11" height="11" rx="1.5"/><path d="M5 15H4a1 1 0 0 1-1-1V4a1 1 0 0 1 1-1h10a1 1 0 0 1 1 1v1"/></symbol>
+  <symbol id="i-info" viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><path d="M12 11v5"/><path d="M12 8v.3"/></symbol>
+  <symbol id="i-doc" viewBox="0 0 24 24"><path d="M6 3.5h8l4 4v13H6z"/><path d="M14 3.5v4h4"/><path d="M8.5 12h7M8.5 15.5h7"/></symbol>
+  <symbol id="i-panel" viewBox="0 0 24 24"><rect x="3.5" y="5" width="17" height="14" rx="1.5"/><path d="M9.5 5v14"/></symbol>
+  <symbol id="i-dash" viewBox="0 0 24 24"><path d="M6 12h12"/></symbol>
+  <symbol id="i-list" viewBox="0 0 24 24"><path d="M9 6h11M9 12h11M9 18h11"/><path d="M4.5 6h.3M4.5 12h.3M4.5 18h.3"/></symbol>
+  <symbol id="i-pal" viewBox="0 0 24 24"><path d="M12 3a9 9 0 1 0 0 18c1.6 0 2.2-1 1.6-2.2-.7-1.4.2-2.8 1.8-2.8H17a4 4 0 0 0 4-4c0-5-4-9-9-9z"/><circle cx="8" cy="9" r="1.1" fill="currentColor" stroke="none"/><circle cx="12" cy="7.5" r="1.1" fill="currentColor" stroke="none"/><circle cx="16" cy="9" r="1.1" fill="currentColor" stroke="none"/></symbol>
+</svg>
+
+<!-- Шапка на всю ширину: название, у администратора — баннер состояния сервера (3.2, 4.2) -->
+<header class="topbar">
+  <button class="icon-btn only-auth" id="btn-list" aria-label="Показать список" data-act="list-toggle"><svg class="ic"><use href="#i-panel"/></svg></button>
+  <div class="brand">Библиотекарь</div>
+  <div class="topbar__right">
+    <button class="btn btn-sm" id="hdr-new" data-act="new-question"><svg class="ic ic-s"><use href="#i-plus"/></svg>Новый вопрос</button>
+    <div class="only-auth" style="position:relative">
+      <button class="icon-btn" id="hdr-user" aria-label="Меню пользователя" data-act="menu" data-menu="menu-hdr"><svg class="ic"><use href="#i-user"/></svg></button>
+      <div class="pop pop--down" id="menu-hdr" hidden>
+        <div class="pop__role">Роль: <span class="u-role">Пользователь</span></div>
+        <button data-act="profile"><svg class="ic"><use href="#i-user"/></svg>Профиль</button>
+        <button data-act="logout"><svg class="ic"><use href="#i-logout"/></svg>Выйти</button>
+      </div>
+    </div>
+    <button class="btn btn-primary only-anon" data-act="login">Войти</button>
+  </div>
+</header>
+<div class="banner only-admin" id="banner" hidden>
+  <svg class="ic"><use href="#i-alert"/></svg>
+  <span id="banner-text"></span>
+  <button class="btn btn-sm" data-act="view" data-view="settings" id="banner-btn">Настройки</button>
+</div>
+
+<div class="body" id="body">
+
+<!-- Рельса вкладок (только администратор, 56 px) -->
+<nav class="rail only-admin" aria-label="Разделы">
+  <button class="tip" data-tip="Поиск" aria-label="Поиск" data-act="view" data-view="search"><svg class="ic ic-l"><use href="#i-search"/></svg></button>
+  <button class="tip" data-tip="Базы знаний" aria-label="Базы знаний" data-act="view" data-view="kbs"><svg class="ic ic-l"><use href="#i-book"/></svg></button>
+  <button class="tip" data-tip="Пользователи" aria-label="Пользователи" data-act="view" data-view="users"><svg class="ic ic-l"><use href="#i-users"/></svg></button>
+  <button class="tip" data-tip="Настройки" aria-label="Настройки" data-act="view" data-view="settings"><svg class="ic ic-l"><use href="#i-sliders"/></svg></button>
+  <button class="tip" data-tip="Мониторинг" aria-label="Мониторинг" data-act="view" data-view="monitoring"><svg class="ic ic-l"><use href="#i-pulse"/></svg></button>
+  <span class="rail__split"></span>
+  <button class="tip" data-tip="Палитра и токены (служебный экран макета)" aria-label="Палитра и токены" data-act="view" data-view="palette"><svg class="ic ic-l"><use href="#i-pal"/></svg></button>
+</nav>
+
+<!-- Панель списка: история вопросов (у вошедших) -->
+<aside class="list list-history only-auth" id="list-history" aria-label="История вопросов">
+  <div class="list__head">
+    <button class="btn" data-act="new-question"><svg class="ic ic-s"><use href="#i-plus"/></svg>Новый вопрос</button>
+    <input class="input" type="search" placeholder="Найти в истории" aria-label="Поиск по истории">
+  </div>
+  <div class="list__scroll">
+    <div class="hgroup">Сегодня</div>
+    <button class="hitem" data-act="history" aria-current="true" data-rev="1" data-q="Какие сроки сдачи квартального отчёта и кто отвечает за их соблюдение?" data-bases="Стандарты, Журнал методических документов" data-time="01.12.2026 14:27"><time>14:27</time><span>Какие сроки сдачи квартального отчёта и кто отвечает за их соблюдение?</span></button>
+    <button class="hitem" data-act="history" data-q="Как оформить командировку в филиал?" data-bases="Инструкции" data-time="01.12.2026 14:07"><time>14:07</time><span>Как оформить командировку в филиал?</span></button>
+    <div class="hgroup">Вчера · 30.11.2026</div>
+    <button class="hitem is-gone" data-act="history" data-stale="1" data-q="Требования к архивному хранению бухгалтерских документов" data-bases="Стандарты, Журнал методических документов" data-time="30.11.2026 18:50"><time>18:50</time><span>Требования к архивному хранению бухгалтерских документов</span></button>
+    <button class="hitem" data-act="history" data-q="Порядок согласования договора с контрагентом" data-bases="Инструкции, Стандарты" data-time="30.11.2026 11:32"><time>11:32</time><span>Порядок согласования договора с контрагентом</span></button>
+    <div class="hgroup">Ранее</div>
+    <button class="hitem" data-act="history" data-q="Ограничения на размер закупки по 44-ФЗ" data-bases="Стандарты" data-time="28.11.2026 16:10"><time>28.11</time><span>Ограничения на размер закупки по 44-ФЗ</span></button>
+    <button class="hitem" data-act="history" data-q="Кто подписывает приказ об отпуске?" data-bases="Инструкции" data-time="27.11.2026 09:15"><time>27.11</time><span>Кто подписывает приказ об отпуске?</span></button>
+  </div>
+  <div class="list__foot">
+    <div style="position:relative">
+      <button class="userbtn" data-act="menu" data-menu="menu-list" aria-label="Меню пользователя"><span class="u-ava"><svg class="ic"><use href="#i-user"/></svg></span><span class="u-name">Иванов И. И.</span><svg class="ic ic-s"><use href="#i-chev-d"/></svg></button>
+      <div class="pop" id="menu-list" hidden>
+        <div class="pop__role">Роль: <span class="u-role">Пользователь</span></div>
+        <button data-act="profile"><svg class="ic"><use href="#i-user"/></svg>Профиль</button>
+        <button data-act="logout"><svg class="ic"><use href="#i-logout"/></svg>Выйти</button>
+      </div>
+    </div>
+  </div>
+</aside>
+
+<!-- Панель списка: базы знаний (кабинет администратора) -->
+<aside class="list list-kbs only-admin" id="list-kbs" aria-label="Базы знаний">
+  <div class="list__head">
+    <button class="btn" data-act="kb-new"><svg class="ic ic-s"><use href="#i-plus"/></svg>Новая база знаний</button>
+    <input class="input" type="search" placeholder="Найти базу" aria-label="Поиск по базам знаний">
+  </div>
+  <div class="list__scroll">
+    <div class="hgroup">Базы знаний · 5</div>
+    <button class="kitem" data-act="kb" data-kb-id="std" aria-current="true"><span class="k-ic"><svg class="ic"><use href="#i-check"/></svg><svg class="ic"><use href="#i-globe"/></svg></span><span class="k-name">Стандарты</span><span class="k-n">128</span><span class="k-sub">обновлена 01.12.2026 03:04</span></button>
+    <button class="kitem kitem--proc" data-act="kb" data-kb-id="jmd"><span class="k-ic"><svg class="ic"><use href="#i-refresh"/></svg><svg class="ic"><use href="#i-lock"/></svg></span><span class="k-name">Журнал методических документов</span><span class="k-n">214 / 260</span><span class="k-sub">обновление: 214 из 260 файлов<span class="bar"><i style="width:82%"></i></span></span></button>
+    <button class="kitem" data-act="kb" data-kb-id="ins"><span class="k-ic"><svg class="ic"><use href="#i-alert"/></svg><svg class="ic"><use href="#i-lock"/></svg></span><span class="k-name">Инструкции</span><span class="k-n">64</span><span class="k-sub">готова с ошибками: не обработано 3</span></button>
+    <button class="kitem" data-act="kb" data-kb-id="prj"><span class="k-ic"><svg class="ic"><use href="#i-x"/></svg><svg class="ic"><use href="#i-globe"/></svg></span><span class="k-name">Проекты_2027</span><span class="k-n">—</span><span class="k-sub">ошибка: папка недоступна</span></button>
+    <button class="kitem" data-act="kb" data-kb-id="arc"><span class="k-ic"><svg class="ic"><use href="#i-check"/></svg><svg class="ic"><use href="#i-lock"/></svg></span><span class="k-name">Архив_2015</span><span class="k-n">1 210</span><span class="k-sub">обновлена 28.11.2026 02:00</span></button>
+  </div>
+</aside>
+
+<!-- Панель списка: пользователи (кабинет администратора) -->
+<aside class="list list-users only-admin" id="list-users" aria-label="Пользователи">
+  <div class="list__head">
+    <button class="btn" data-act="user-new"><svg class="ic ic-s"><use href="#i-plus"/></svg>Новый пользователь</button>
+    <input class="input" type="search" placeholder="Найти пользователя" aria-label="Поиск по пользователям">
+  </div>
+  <div class="list__scroll">
+    <div class="hgroup">Пользователи · 6</div>
+    <button class="kitem" data-act="user" data-user-id="adm" aria-current="false"><span class="k-ic"><svg class="ic"><use href="#i-user"/></svg></span><span class="k-name">Админова А. А.</span><span class="k-n"></span><span class="k-sub">администратор</span></button>
+    <button class="kitem" data-act="user" data-user-id="iva" aria-current="true"><span class="k-ic"><svg class="ic"><use href="#i-user"/></svg></span><span class="k-name">Иванов И. И.</span><span class="k-n"></span><span class="k-sub">пользователь · ключ API</span></button>
+    <button class="kitem" data-act="user" data-user-id="pet"><span class="k-ic"><svg class="ic"><use href="#i-user"/></svg></span><span class="k-name">Петров П. П.</span><span class="k-n"></span><span class="k-sub">пользователь</span></button>
+    <button class="kitem" data-act="user" data-user-id="sid"><span class="k-ic"><svg class="ic"><use href="#i-user"/></svg></span><span class="k-name">Сидорова С. С.</span><span class="k-n"></span><span class="k-sub">пользователь · заблокирован</span></button>
+    <button class="kitem" data-act="user" data-user-id="bot"><span class="k-ic"><svg class="ic"><use href="#i-key"/></svg></span><span class="k-name">mcp_bot</span><span class="k-n"></span><span class="k-sub">пользователь · вход по ключу</span></button>
+    <button class="kitem" data-act="user" data-user-id="svc"><span class="k-ic"><svg class="ic"><use href="#i-key"/></svg></span><span class="k-name">svc_indexer</span><span class="k-n"></span><span class="k-sub">пользователь · вход по ключу</span></button>
+  </div>
+</aside>
+
+<!-- ================= РАБОЧАЯ ОБЛАСТЬ ================= -->
+<main class="work" id="work">
+
+<!-- 6.1 Поиск -->
+<section class="view view-search" aria-label="Поиск">
+  <div class="col">
+
+    <div class="ask" data-part="ask">
+      <textarea id="q-ta" rows="3" maxlength="2000" placeholder="Задайте вопрос по документам баз знаний" aria-label="Вопрос"></textarea>
+      <div class="ask__foot">
+        <div class="dd" id="dd-bases">
+          <button class="btn btn-ghost" style="padding-left:8px" aria-haspopup="true" aria-expanded="false" data-act="dd"><svg class="ic ic-s"><use href="#i-book"/></svg><span id="dd-label">Базы: подобрать автоматически</span><svg class="ic ic-s"><use href="#i-chev-d"/></svg></button>
+          <div class="dd__menu">
+            <label class="dd__opt"><input type="radio" name="basemode" value="auto" checked>Подобрать автоматически</label>
+            <label class="dd__opt"><input type="radio" name="basemode" value="all">Все доступные <span class="muted small" id="dd-all-n">(3)</span></label>
+            <div class="dd__sep"></div>
+            <div class="xs muted" style="padding:0 8px 4px">Или отметьте базы вручную:</div>
+            <label class="dd__opt"><input type="checkbox" class="base-cb" value="Стандарты">Стандарты</label>
+            <label class="dd__opt anon-hide"><input type="checkbox" class="base-cb anon-hide" value="Журнал методических документов">Журнал методических документов</label>
+            <label class="dd__opt anon-hide"><input type="checkbox" class="base-cb anon-hide" value="Инструкции">Инструкции</label>
+            <div class="dd__foot"><button class="btn btn-sm btn-ghost" data-act="dd-close">Отмена</button><button class="btn btn-sm" data-act="dd-apply">Применить</button></div>
+          </div>
+        </div>
+        <span class="spacer"></span>
+        <button class="btn btn-primary" id="btn-ask" data-act="ask">Спросить</button>
+      </div>
+      <div class="ask__meta"><span>Например: «Какие сроки сдачи квартального отчёта?»</span><span class="counter" id="q-counter">0 / 2000</span></div>
+    </div>
+
+    <!-- Вопрос после отправки — заголовок с правкой и номером редакции -->
+    <div class="q-head" data-part="qhead">
+      <div class="q-head__row">
+        <h1 id="q-title">Какие сроки сдачи квартального отчёта и кто отвечает за их соблюдение?</h1>
+        <button class="btn btn-sm btn-ghost" data-act="q-edit"><svg class="ic ic-s"><use href="#i-pencil"/></svg>правка</button>
+        <span class="rev"><button class="icon-btn" style="width:32px;height:32px;min-height:32px" data-act="rev-prev" aria-label="Предыдущая редакция вопроса"><svg class="ic ic-s"><use href="#i-chev-l"/></svg></button><span id="rev-label">2 из 2</span><button class="icon-btn" style="width:32px;height:32px;min-height:32px" data-act="rev-next" aria-label="Следующая редакция вопроса"><svg class="ic ic-s"><use href="#i-chev-r"/></svg></button></span>
+      </div>
+      <div class="q-meta"><span id="q-bases">Искали в базах: Стандарты, Журнал методических документов</span><time id="q-time">01.12.2026 14:27</time><span id="q-mode">подбор баз автоматически</span></div>
+    </div>
+
+    <div class="notice notice--mark" data-part="snap" id="snap-note" hidden>
+      <svg class="ic"><use href="#i-clock"/></svg>
+      <div class="notice__body"><span>Показан снимок результата от <b id="snap-time">30.11.2026 18:50</b>. С тех пор базы обновились; блоки с удалёнными документами приглушены.</span>
+        <div class="row"><button class="btn btn-sm" data-act="ask">Повторить поиск</button></div></div>
+    </div>
+
+    <div class="sprog" data-part="analysis"><span class="spin" aria-hidden="true"></span><span>Анализ вопроса…</span><span class="spacer"></span><button class="btn btn-sm" data-act="stop">Остановить</button></div>
+
+    <div data-part="blocks" style="display:contents">
+
+      <!-- Блок 1: найдено -->
+      <article class="block" data-block="1">
+        <div class="b-head">
+          <div class="b-subs">
+            <div class="sub"><span class="n">1.1</span><span><b>Какой установлен срок сдачи квартального отчёта?</b></span></div>
+            <div class="sub sub--clar"><span class="n">1.2</span><span>В каких документах закреплён срок сдачи квартального отчёта?</span></div>
+          </div>
+          <button class="btn btn-sm btn-ghost" data-act="blk-edit" aria-label="Правка подвопросов" title="Правка подвопросов"><svg class="ic ic-s"><use href="#i-pencil"/></svg></button>
+        </div>
+        <div class="b-edit">
+          <input class="input" value="Какой установлен срок сдачи квартального отчёта?" aria-label="Подвопрос 1.1">
+          <input class="input" value="В каких документах закреплён срок сдачи квартального отчёта?" aria-label="Подвопрос 1.2">
+          <div class="row"><button class="btn btn-sm btn-primary" data-act="blk-send">Отправить</button><button class="btn btn-sm btn-ghost" data-act="blk-cancel">Отмена</button><span class="spacer"></span><button class="btn btn-sm btn-ghost" data-act="toast" data-msg="В макете не реализовано: добавление подвопроса">+ Подвопрос</button></div>
+        </div>
+        <div class="b-skel"><span class="st"><span class="spin"></span>Ищем…</span><div class="skel"></div><div class="skel"></div><div class="skel"></div></div>
+        <div class="b-body">
+          <div class="b-meta"><span class="st st--ok"><svg class="ic"><use href="#i-check"/></svg>найдено</span><span>10 находок · 0,8 с</span></div>
+          <div class="finding">
+            <div class="f-top"><span class="f-name">Служебный регламент отчётности.docx</span></div>
+            <div class="f-crumb">Инструкции / отчётность / служебный_регламент_отчётности.docx · раздел 3.2</div>
+            <p class="f-text">…<mark>Отчёт за квартал сдаётся не позднее 15 числа</mark> месяца, следующего за отчётным. Дата считается по штампу канцелярии; при совпадении с выходным днём срок переносится на ближайший рабочий день…</p>
+            <div class="f-actions"><button class="btn" data-act="viewer" data-doc="Служебный регламент отчётности.docx" data-crumb="Инструкции / отчётность / служебный_регламент_отчётности.docx"><svg class="ic ic-s"><use href="#i-eye"/></svg>Просмотр</button><button class="btn" data-act="toast" data-msg="Скачивание: в макете не реализовано"><svg class="ic ic-s"><use href="#i-download"/></svg>Скачать</button></div>
+          </div>
+          <div class="finding">
+            <div class="f-top"><span class="f-name">Регламент закупок.docx</span></div>
+            <div class="f-crumb">Стандарты / закупки / регламент_закупок.docx · раздел 2.4</div>
+            <p class="f-text">…Отчётность по закупкам за квартал предоставляется <mark>в срок до 15 числа</mark> месяца, следующего за отчётным, в финансовый отдел и в службу внутреннего аудита…</p>
+            <div class="f-actions"><button class="btn" data-act="viewer" data-doc="Регламент закупок.docx" data-crumb="Стандарты / закупки / регламент_закупок.docx"><svg class="ic ic-s"><use href="#i-eye"/></svg>Просмотр</button><button class="btn" data-act="toast" data-msg="Скачивание: в макете не реализовано"><svg class="ic ic-s"><use href="#i-download"/></svg>Скачать</button></div>
+          </div>
+          <div class="finding is-gone">
+            <div class="f-top"><span class="f-name">Аудит в сфере закупок.pdf</span></div>
+            <div class="f-crumb">Стандарты / методы / аудит_закупок.pdf · страницы 4–6</div>
+            <p class="f-text">…Квартальный отчёт проверяется на <mark>соблюдение сроков сдачи</mark>: отчёт, поступивший позже установленной даты, считается непредоставленным и отражается в акте аудита…</p>
+            <div class="f-actions"><button class="btn" data-act="viewer" data-doc="Аудит в сфере закупок.pdf" data-crumb="Стандарты / методы / аудит_закупок.pdf"><svg class="ic ic-s"><use href="#i-eye"/></svg>Просмотр</button><button class="btn" data-act="toast" data-msg="Скачивание: в макете не реализовано"><svg class="ic ic-s"><use href="#i-download"/></svg>Скачать</button></div>
+            <p class="gone-note"><svg class="ic ic-s" style="vertical-align:-3px"><use href="#i-info"/></svg> Документ недоступен: файл удалён из базы после этого поиска.</p>
+          </div>
+          <button class="more" data-act="more" aria-expanded="false">ещё 7<svg class="ic ic-s"><use href="#i-chev-d"/></svg></button>
+          <div class="finding is-more">
+            <div class="f-top"><span class="f-name">Инструкция по документообороту.pdf</span></div>
+            <div class="f-crumb">Инструкции / документооборот / инструкция_до.pdf · раздел 1.5</div>
+            <p class="f-text">…Исходящие отчёты регистрируются в журнале; <mark>срок регистрации — один рабочий день</mark> с момента подписания…</p>
+            <div class="f-actions"><button class="btn" data-act="viewer" data-doc="Инструкция по документообороту.pdf" data-crumb="Инструкции / документооборот / инструкция_до.pdf"><svg class="ic ic-s"><use href="#i-eye"/></svg>Просмотр</button><button class="btn" data-act="toast" data-msg="Скачивание: в макете не реализовано"><svg class="ic ic-s"><use href="#i-download"/></svg>Скачать</button></div>
+          </div>
+          <div class="finding is-more">
+            <div class="f-top"><span class="f-name">Положение о финансовом отделе.docx</span></div>
+            <div class="f-crumb">Инструкции / структура / положение_фо.docx · раздел 4.1</div>
+            <p class="f-text">…Финансовый отдел готовит <mark>квартальный отчёт</mark> и передаёт его на подпись не позднее чем за три рабочих дня до <mark>срока сдачи</mark>…</p>
+            <div class="f-actions"><button class="btn" data-act="viewer" data-doc="Положение о финансовом отделе.docx" data-crumb="Инструкции / структура / положение_фо.docx"><svg class="ic ic-s"><use href="#i-eye"/></svg>Просмотр</button><button class="btn" data-act="toast" data-msg="Скачивание: в макете не реализовано"><svg class="ic ic-s"><use href="#i-download"/></svg>Скачать</button></div>
+          </div>
+        </div>
+      </article>
+
+      <!-- Блок 2: найдено частично -->
+      <article class="block" data-block="2">
+        <div class="b-head">
+          <div class="b-subs">
+            <div class="sub"><span class="n">2.1</span><span><b>Кто отвечает за соблюдение сроков сдачи отчётности?</b></span></div>
+            <div class="sub sub--clar"><span class="n">2.2</span><span>Кто контролирует сдачу отчётности в филиалах?</span></div>
+          </div>
+          <button class="btn btn-sm btn-ghost" data-act="blk-edit" aria-label="Правка подвопросов" title="Правка подвопросов"><svg class="ic ic-s"><use href="#i-pencil"/></svg></button>
+        </div>
+        <div class="b-edit">
+          <input class="input" value="Кто отвечает за соблюдение сроков сдачи отчётности?" aria-label="Подвопрос 2.1">
+          <input class="input" value="Кто контролирует сдачу отчётности в филиалах?" aria-label="Подвопрос 2.2">
+          <div class="row"><button class="btn btn-sm btn-primary" data-act="blk-send">Отправить</button><button class="btn btn-sm btn-ghost" data-act="blk-cancel">Отмена</button><span class="spacer"></span><button class="btn btn-sm btn-ghost" data-act="toast" data-msg="В макете не реализовано: добавление подвопроса">+ Подвопрос</button></div>
+        </div>
+        <div class="b-skel"><span class="st"><span class="spin"></span>Ищем…</span><div class="skel"></div><div class="skel"></div><div class="skel"></div></div>
+        <div class="b-body">
+          <div class="b-meta"><span class="st st--part"><svg class="ic"><use href="#i-half"/></svg>найдено частично</span><span>3 находки · 0,6 с</span></div>
+          <div class="finding">
+            <div class="f-top"><span class="f-name">Служебный регламент отчётности.docx</span></div>
+            <div class="f-crumb">Инструкции / отчётность / служебный_регламент_отчётности.docx · раздел 3.5</div>
+            <p class="f-text">…Ответственным за подготовку и своевременную сдачу квартального отчёта является <mark>руководитель финансового отдела</mark>; контроль исполнения возложен на заместителя директора по экономике…</p>
+            <div class="f-actions"><button class="btn" data-act="viewer" data-doc="Служебный регламент отчётности.docx" data-crumb="Инструкции / отчётность / служебный_регламент_отчётности.docx"><svg class="ic ic-s"><use href="#i-eye"/></svg>Просмотр</button><button class="btn" data-act="toast" data-msg="Скачивание: в макете не реализовано"><svg class="ic ic-s"><use href="#i-download"/></svg>Скачать</button></div>
+          </div>
+          <div class="finding">
+            <div class="f-top"><span class="f-name">Положение о финансовом отделе.docx</span></div>
+            <div class="f-crumb">Инструкции / структура / положение_фо.docx · раздел 2.2</div>
+            <p class="f-text">…<mark>Финансовый отдел</mark> отвечает за составление, согласование и сдачу отчётности в установленные сроки; за нарушение сроков предусмотрена служебная проверка…</p>
+            <div class="f-actions"><button class="btn" data-act="viewer" data-doc="Положение о финансовом отделе.docx" data-crumb="Инструкции / структура / положение_фо.docx"><svg class="ic ic-s"><use href="#i-eye"/></svg>Просмотр</button><button class="btn" data-act="toast" data-msg="Скачивание: в макете не реализовано"><svg class="ic ic-s"><use href="#i-download"/></svg>Скачать</button></div>
+          </div>
+          <div class="finding is-gone">
+            <div class="f-top"><span class="f-name">Аудит в сфере закупок.pdf</span></div>
+            <div class="f-crumb">Стандарты / методы / аудит_закупок.pdf · страница 9</div>
+            <p class="f-text">…Служба внутреннего аудита проверяет <mark>соблюдение сроков</mark> представления отчётности и ежегодно готовит сводку по нарушениям для директора…</p>
+            <div class="f-actions"><button class="btn" data-act="viewer" data-doc="Аудит в сфере закупок.pdf" data-crumb="Стандарты / методы / аудит_закупок.pdf"><svg class="ic ic-s"><use href="#i-eye"/></svg>Просмотр</button><button class="btn" data-act="toast" data-msg="Скачивание: в макете не реализовано"><svg class="ic ic-s"><use href="#i-download"/></svg>Скачать</button></div>
+            <p class="gone-note"><svg class="ic ic-s" style="vertical-align:-3px"><use href="#i-info"/></svg> Документ недоступен: файл удалён из базы после этого поиска.</p>
+          </div>
+          <div class="b-meta" style="border-top:1px solid var(--border);padding-top:10px"><span class="st"><svg class="ic"><use href="#i-skip"/></svg>по подвопросу 2.2 ничего не найдено</span></div>
+          <div class="row"><button class="btn btn-sm" data-act="blk-edit2">Переформулировать</button><button class="btn btn-sm" data-act="dd-open">Выбрать другие базы</button></div>
+        </div>
+      </article>
+
+      <!-- Блок 3: не найдено -->
+      <article class="block" data-block="3">
+        <div class="b-head">
+          <div class="b-subs">
+            <div class="sub"><span class="n">3.1</span><span><b>Какие меры применяются при нарушении сроков сдачи отчётности?</b></span></div>
+          </div>
+          <button class="btn btn-sm btn-ghost" data-act="blk-edit" aria-label="Правка подвопросов" title="Правка подвопросов"><svg class="ic ic-s"><use href="#i-pencil"/></svg></button>
+        </div>
+        <div class="b-edit">
+          <input class="input" value="Какие меры применяются при нарушении сроков сдачи отчётности?" aria-label="Подвопрос 3.1">
+          <div class="row"><button class="btn btn-sm btn-primary" data-act="blk-send">Отправить</button><button class="btn btn-sm btn-ghost" data-act="blk-cancel">Отмена</button><span class="spacer"></span><button class="btn btn-sm btn-ghost" data-act="toast" data-msg="В макете не реализовано: добавление подвопроса">+ Подвопрос</button></div>
+        </div>
+        <div class="b-skel"><span class="st"><span class="spin"></span>Ищем…</span><div class="skel"></div><div class="skel"></div><div class="skel"></div></div>
+        <div class="b-body">
+          <div class="b-meta"><span class="st st--off"><svg class="ic"><use href="#i-skip"/></svg>не найдено</span><span>0 находок · проверены базы: Стандарты, Журнал методических документов</span></div>
+          <p class="muted small" style="padding:4px 0 8px">По этому подвопросу нет подходящих фрагментов. Попробуйте изменить формулировку или расширить список баз.</p>
+          <div class="row"><button class="btn btn-sm" data-act="blk-edit">Переформулировать</button><button class="btn btn-sm" data-act="dd-open">Расширить базы</button></div>
+        </div>
+      </article>
+    </div>
+
+    <!-- Вариант: LLM недоступен — один блок по исходному вопросу -->
+    <div data-part="nollm" style="display:contents">
+      <div class="notice"><svg class="ic"><use href="#i-alert"/></svg><div class="notice__body"><span><b>LLM недоступен</b> — поиск выполнен по исходному вопросу, без разбиения на подвопросы.</span><p>Разбиение и суммаризация отключены. Администратору: Настройки › Модели.</p></div></div>
+      <article class="block">
+        <div class="b-head"><div class="b-subs"><div class="sub"><span class="n">1</span><span><b>Какие сроки сдачи квартального отчёта и кто отвечает за их соблюдение?</b></span></div></div><button class="btn btn-sm btn-ghost" data-act="q-edit" aria-label="Правка вопроса"><svg class="ic ic-s"><use href="#i-pencil"/></svg></button></div>
+        <div class="b-body">
+          <div class="b-meta"><span class="st st--ok"><svg class="ic"><use href="#i-check"/></svg>найдено</span><span>12 находок · 0,5 с</span></div>
+          <div class="finding">
+            <div class="f-top"><span class="f-name">Служебный регламент отчётности.docx</span></div>
+            <div class="f-crumb">Инструкции / отчётность / служебный_регламент_отчётности.docx · раздел 3.2</div>
+            <p class="f-text">…<mark>Отчёт за квартал сдаётся не позднее 15 числа</mark> месяца, следующего за отчётным. Ответственным за подготовку является <mark>руководитель финансового отдела</mark>…</p>
+            <div class="f-actions"><button class="btn" data-act="viewer" data-doc="Служебный регламент отчётности.docx" data-crumb="Инструкции / отчётность / служебный_регламент_отчётности.docx"><svg class="ic ic-s"><use href="#i-eye"/></svg>Просмотр</button><button class="btn" data-act="toast" data-msg="Скачивание: в макете не реализовано"><svg class="ic ic-s"><use href="#i-download"/></svg>Скачать</button></div>
+          </div>
+          <div class="finding">
+            <div class="f-top"><span class="f-name">Положение о финансовом отделе.docx</span></div>
+            <div class="f-crumb">Инструкции / структура / положение_фо.docx · раздел 2.2</div>
+            <p class="f-text">…<mark>Финансовый отдел</mark> отвечает за составление, согласование и сдачу отчётности в установленные сроки…</p>
+            <div class="f-actions"><button class="btn" data-act="viewer" data-doc="Положение о финансовом отделе.docx" data-crumb="Инструкции / структура / положение_фо.docx"><svg class="ic ic-s"><use href="#i-eye"/></svg>Просмотр</button><button class="btn" data-act="toast" data-msg="Скачивание: в макете не реализовано"><svg class="ic ic-s"><use href="#i-download"/></svg>Скачать</button></div>
+          </div>
+        </div>
+      </article>
+    </div>
+
+    <div class="notice notice--plain" data-part="notfound"><svg class="ic"><use href="#i-skip"/></svg><div class="notice__body"><span><b>Ничего не найдено</b></span><p>В выбранных базах нет фрагментов, подходящих к вопросу. Переформулируйте вопрос или выберите другие базы.</p><div class="row"><button class="btn btn-sm" data-act="q-edit">Переформулировать</button><button class="btn btn-sm" data-act="dd-open">Выбрать базы</button></div></div></div>
+
+    <div class="notice" data-part="error"><svg class="ic"><use href="#i-alert"/></svg><div class="notice__body"><span><b>Ошибка поиска</b></span><p>Сервер не ответил за отведённое время. Изменений не было — повторите попытку.</p><div class="row"><button class="btn btn-sm btn-primary" data-act="ask">Повторить</button><button class="btn btn-sm only-admin" data-act="view" data-view="monitoring">Диагностика</button></div></div></div>
+
+    <div class="notice notice--plain" data-part="nosources"><svg class="ic"><use href="#i-info"/></svg><div class="notice__body"><span><b>Пока нет баз, открытых для поиска без входа</b></span><p>Войдите, чтобы искать по базам, к которым у вас есть доступ.</p><div class="row"><button class="btn btn-sm btn-primary" data-act="login">Войти</button></div></div></div>
+
+    <div class="sfoot" data-part="foot"><span id="s-time">Поиск завершён · 3 блока · 13 находок · 6,4 с</span><span class="spacer"></span><button class="btn btn-sm btn-ghost only-admin" data-act="diag" aria-pressed="false"><svg class="ic ic-s"><use href="#i-pulse"/></svg>Диагностика</button></div>
+    <div class="diag" id="diag" hidden>
+      <h3>Диагностика поиска (режим администратора)</h3>
+      <div class="table-wrap"><table>
+        <thead><tr><th>Подвопрос</th><th>Базы</th><th>Каналы</th><th class="num">Кандидатов</th><th class="num">Показано</th><th class="num">Время</th></tr></thead>
+        <tbody>
+          <tr><td>1.1</td><td>Стандарты, Журнал МД</td><td class="muted">векторный · полнотекстовый · суммаризированный</td><td class="num">41</td><td class="num">5</td><td class="num">0,42 с</td></tr>
+          <tr><td>1.2</td><td>Стандарты, Журнал МД</td><td class="muted">векторный · полнотекстовый</td><td class="num">27</td><td class="num">5</td><td class="num">0,38 с</td></tr>
+          <tr><td>2.1</td><td>Стандарты, Журнал МД</td><td class="muted">векторный · полнотекстовый · суммаризированный</td><td class="num">33</td><td class="num">3</td><td class="num">0,36 с</td></tr>
+          <tr><td>2.2</td><td>Стандарты, Журнал МД</td><td class="muted">векторный · полнотекстовый</td><td class="num">6</td><td class="num">0</td><td class="num">0,24 с</td></tr>
+          <tr><td>3.1</td><td>Стандарты, Журнал МД</td><td class="muted">векторный · полнотекстовый · суммаризированный</td><td class="num">9</td><td class="num">0</td><td class="num">0,31 с</td></tr>
+        </tbody>
+      </table></div>
+      <p class="hint">Порог релевантности 0,35; слияние каналов RRF 60; лимит находок на документ 3. Разбиение вопроса: LLM, 5,1 с (ограничение — 5 подвопросов).</p>
+    </div>
+  </div>
+</section>
+<!-- 7. Кабинет «Базы знаний»: список слева, карточка справа (7.x, D-10) -->
+<section class="view view-kbs only-admin" aria-label="Базы знаний">
+  <div class="card" data-kb-view="card">
+    <div class="card__head">
+      <h1 id="kb-title">Стандарты</h1>
+      <span class="st" id="kb-status"><svg class="ic"><use href="#i-check"/></svg>готова</span>
+      <span class="st" id="kb-acl-icon"><svg class="ic"><use href="#i-globe"/></svg><span>доступна всем</span></span>
+      <span class="st"><svg class="ic"><use href="#i-doc"/></svg><span id="kb-docs">128 документов</span></span>
+      <span class="chip" id="kb-idx-chip">векторная · полнотекстовая</span>
+    </div>
+    <div class="tabs" role="tablist" aria-label="Разделы карточки базы">
+      <button role="tab" aria-selected="true" data-tab="kb-main">Основное</button>
+      <button role="tab" aria-selected="false" data-tab="kb-idx">Индексация</button>
+      <button role="tab" aria-selected="false" data-tab="kb-acl">Доступ</button>
+      <button role="tab" aria-selected="false" data-tab="kb-docs">Документы</button>
+      <button role="tab" aria-selected="false" data-tab="kb-upd">Последнее обновление</button>
+    </div>
+    <div class="card__body">
+      <div class="tabpane is-cur" data-pane="kb-main">
+        <dl class="kv">
+          <dt>Название</dt><dd id="kb-main-title">Стандарты</dd>
+          <dt>Описание</dt><dd><textarea class="input" rows="3" aria-label="Описание базы" id="kb-desc">Стандарты организации, методы и регламенты</textarea></dd>
+          <dt>Путь к папке источников</dt><dd><span class="mono-ro" id="kb-path">/вход/Стандарты</span> <span class="hint">— назначается в разделе «Точка входа»; для новой базы выбирается из свободных подпапок</span></dd>
+          <dt>Индексация</dt><dd id="kb-main-idx">векторная, полнотекстовая</dd>
+          <dt>Доступ</dt><dd id="kb-main-acl">доступно всем</dd>
+          <dt>Состояние</dt><dd id="kb-main-state">готова · 128 документов · 2 412 чанков</dd>
+        </dl>
+        <p class="hint">Название и папка задаются при создании базы. Остальные параметры меняются здесь и сохраняются кнопкой «Сохранить».</p>
+      </div>
+      <div class="tabpane" data-pane="kb-idx">
+        <div class="row">
+          <label class="check"><input type="checkbox" checked>Векторная (Qdrant)</label>
+          <label class="check"><input type="checkbox" checked>Полнотекстовая (OpenSearch)</label>
+          <label class="check"><input type="checkbox">Суммаризированная <span class="hint">— зависит от векторной и LLM</span></label>
+          
+        </div>
+        <div class="fgroup">
+          <h3>Чанкинг (Q-16)</h3>
+          <div class="form">
+            <label class="field field--full"><span class="lbl">Стратегия</span><select class="input"><option>По заголовкам (#, ##, ###) с коррекцией объёма</option></select></label>
+            <label class="field"><span class="lbl">Целевой размер чанка, символов</span><input class="input" value="800"></label>
+            <label class="field"><span class="lbl">Перекрытие, символов</span><input class="input" value="100"></label>
+          </div>
+          <p class="hint">Значения приведены для примера. Изменение индексации требует переиндексации: параметры фиксируются в снимке задания.</p>
+        </div>
+      </div>
+      <div class="tabpane" data-pane="kb-acl">
+        <div class="seg" role="radiogroup" aria-label="Кто может искать по базе">
+          <label><input type="radio" name="kbacl" checked><span>Доступно всем</span></label>
+          <label><input type="radio" name="kbacl"><span>Доступно только указанным</span></label>
+        </div>
+        <div class="u-list">
+          <label class="check"><input type="checkbox" checked disabled>Админова А. А. <small>администратор — видит все базы</small></label>
+          <label class="check"><input type="checkbox" checked>Иванов И. И. <small>пользователь</small></label>
+          <label class="check"><input type="checkbox">Петров П. П. <small>пользователь</small></label>
+          <label class="check"><input type="checkbox">Сидорова С. С. <small>заблокирован</small></label>
+          <label class="check"><input type="checkbox">mcp_bot <small>агент</small></label>
+        </div>
+        <p class="hint">Смена доступа записывается в журнал аудита.</p>
+      </div>
+      <div class="tabpane" data-pane="kb-docs">
+        <div class="filters">
+          <input class="input" type="search" placeholder="Найти документ" aria-label="Поиск по документам базы">
+          <label class="check"><input type="checkbox">только ошибки</label>
+        </div>
+        <div class="table-wrap">
+          <table>
+            <thead><tr><th>Документ</th><th>Статус</th><th>Обновлён</th><th>Действия</th></tr></thead>
+            <tbody>
+              <tr><td>Аудит в сфере закупок.pdf</td><td><span class="st st--ok"><svg class="ic"><use href="#i-check"/></svg>обработан</span></td><td class="muted">01.12 03:04</td><td><button class="btn btn-sm" data-act="viewer" data-doc="Аудит в сфере закупок.pdf" data-crumb="Стандарты / методы / аудит_закупок.pdf">Просмотр</button></td></tr>
+              <tr><td>Регламент закупок.docx</td><td><span class="st st--ok"><svg class="ic"><use href="#i-check"/></svg>обработан</span></td><td class="muted">01.12 03:04</td><td><button class="btn btn-sm" data-act="viewer" data-doc="Регламент закупок.docx" data-crumb="Стандарты / закупки / регламент_закупок.docx">Просмотр</button></td></tr>
+              <tr><td>Скан_042.pdf</td><td><span class="st st--err"><svg class="ic"><use href="#i-alert"/></svg>ошибка: PROTECTED — защищён паролем</span></td><td class="muted">01.12 03:07</td><td><button class="btn btn-sm" data-act="toast" data-msg="Файл поставлен в очередь на повторную обработку">Переобработать</button></td></tr>
+              <tr><td>Приказ_2018.pdf</td><td><span class="st st--err"><svg class="ic"><use href="#i-alert"/></svg>ошибка: TIMEOUT — превышено время</span></td><td class="muted">01.12 03:07</td><td><button class="btn btn-sm" data-act="toast" data-msg="Файл поставлен в очередь на повторную обработку">Переобработать</button></td></tr>
+              <tr><td>Регламент_2015.doc</td><td><span class="st st--off"><svg class="ic"><use href="#i-skip"/></svg>пропущен: UNSUPPORTED — формат не поддерживается</span></td><td class="muted">01.12 03:07</td><td class="muted">—</td></tr>
+            </tbody>
+          </table>
+        </div>
+        <p class="hint">Показано 5 из 128. Код причины и инструмент видны в «Мониторинг › Ошибки конвейера».</p>
+      </div>
+      <div class="tabpane" data-pane="kb-upd">
+        <dl class="kv">
+          <dt>Последнее обновление</dt><dd id="kb-upd-when">01.12.2026 03:04 · завершено, ошибок нет</dd>
+          <dt>Режим</dt><dd>Проверка папки: изменённые и новые файлы ставятся в очередь, исчезнувшие исключаются из базы.</dd>
+        </dl>
+        <div class="row"><button class="btn btn-primary" data-act="kb-update"><svg class="ic ic-s"><use href="#i-refresh"/></svg>Обновить</button><span class="hint">Хранится только дата и результат последнего обновления.</span></div>
+      </div>
+    </div>
+    <div class="card__foot">
+      <button class="btn btn-primary" data-act="save" data-msg="База знаний сохранена; изменение записано в журнал аудита">Сохранить</button>
+      <button class="btn" data-act="reindex"><svg class="ic ic-s"><use href="#i-refresh"/></svg>Переиндексировать</button>
+      <button class="btn" data-act="confirm-delete" data-msg="База знаний удалена, её индексы и результаты освобождены"><svg class="ic ic-s"><use href="#i-trash"/></svg>Удалить</button>
+      <span class="dirty-flag" id="kb-dirty"><span class="dot"></span>несохранённые изменения</span>
+    </div>
+  </div>
+
+  <div class="card" data-kb-view="new">
+    <div class="card__head"><h1>Новая база знаний</h1></div>
+    <div class="card__body">
+      <div class="form">
+        <label class="field field--full"><span class="lbl">Название</span><input class="input" placeholder="Например: Регламенты 2027"></label>
+        <label class="field field--full"><span class="lbl">Описание</span><textarea class="input" rows="2" placeholder="Что содержится в базе"></textarea></label>
+        <label class="field field--full"><span class="lbl">Папка источников — свободные подпапки точки входа</span><select class="input"><option>Выберите папку…</option><option>Проекты_2027 (340 файлов)</option><option>Шаблоны (52 файла)</option></select></label>
+        <div class="field field--full"><span class="lbl">Индексация — доступны только подсистемы, включённые в настройках</span>
+          <div class="row"><label class="check"><input type="checkbox" checked>векторная</label><label class="check"><input type="checkbox" checked>полнотекстовая</label><label class="check"><input type="checkbox" disabled>суммаризированная <span class="hint">— подсистема выключена</span></label></div></div>
+        <div class="field field--full"><span class="lbl">Доступ</span>
+          <div class="seg"><label><input type="radio" name="newacl" checked><span>Доступно всем</span></label><label><input type="radio" name="newacl"><span>Доступно только указанным</span></label></div></div>
+      </div>
+      <p class="hint">После создания база ставится в очередь на первичную обработку; ход виден в списке баз.</p>
+    </div>
+    <div class="card__foot"><button class="btn btn-primary" data-act="kb-create">Создать</button><button class="btn btn-ghost" data-act="kb-cancel">Отмена</button></div>
+  </div>
+</section>
+
+<!-- 8. Кабинет «Пользователи» -->
+<section class="view view-users only-admin" aria-label="Пользователи">
+  <div class="card" data-user-view="card">
+    <div class="card__head">
+      <h1 class="u-name" id="user-title">Иванов И. И.</h1>
+      <span class="st"><svg class="ic"><use href="#i-user"/></svg><span class="u-role-label">пользователь</span></span>
+      <span class="st" id="user-key-state"><svg class="ic"><use href="#i-key"/></svg>ключ API создан</span>
+    </div>
+    <div class="tabs" role="tablist" aria-label="Разделы карточки пользователя">
+      <button role="tab" aria-selected="true" data-tab="u-main">Основное</button>
+      <button role="tab" aria-selected="false" data-tab="u-bases">Доступ к базам</button>
+      <button role="tab" aria-selected="false" data-tab="u-log">Активность</button>
+    </div>
+    <div class="card__body">
+      <div class="tabpane is-cur" data-pane="u-main">
+        <div class="form">
+          <label class="field field--full"><span class="lbl">Имя пользователя</span><input class="input u-name" value="Иванов И. И." readonly></label>
+          <div class="field"><span class="lbl">Пароль</span><div class="row"><input class="input" type="password" value="••••••••" readonly aria-label="Пароль" style="flex:1 1 160px"><button class="btn" data-act="password"><svg class="ic ic-s"><use href="#i-pencil"/></svg>Задать пароль</button></div><span class="hint">Хранится хеш; минимум 8 символов.</span></div>
+          <div class="field"><span class="lbl">Роль</span><div class="seg"><label><input type="radio" name="urole" checked><span>Пользователь</span></label><label><input type="radio" name="urole"><span>Администратор</span></label></div></div>
+          <div class="field field--full"><span class="lbl">Ключ API — для REST и MCP</span>
+            <div class="row"><input class="input mono-ro" id="api-key" type="password" value="lib_4f8a2c9e7b1d4a60" readonly aria-label="Ключ API" style="flex:1 1 220px"><button class="btn" data-act="api-show" aria-pressed="false"><svg class="ic ic-s"><use href="#i-eye"/></svg>Показать</button><button class="btn" data-act="api-copy"><svg class="ic ic-s"><use href="#i-copy"/></svg>Скопировать</button><button class="btn" data-act="api-create"><svg class="ic ic-s"><use href="#i-refresh"/></svg>Пересоздать</button></div>
+            <span class="hint">Создание и просмотр ключа записываются в журнал аудита.</span></div>
+        </div>
+      </div>
+      <div class="tabpane" data-pane="u-bases">
+        <div class="u-list">
+          <label class="check"><input type="checkbox" checked disabled>Стандарты <small>доступна всем</small></label>
+          <label class="check"><input type="checkbox" checked>Журнал методических документов</label>
+          <label class="check"><input type="checkbox" checked>Инструкции</label>
+          <label class="check"><input type="checkbox">Архив_2015</label>
+        </div>
+        <p class="hint">Список отражает вкладку «Доступ» карточки базы.</p>
+      </div>
+      <div class="tabpane" data-pane="u-log">
+        <div class="table-wrap"><table class="log">
+          <thead><tr><th>Когда</th><th>Действие</th><th>Объект</th><th>Адрес</th></tr></thead>
+          <tbody>
+            <tr><td>01.12.2026 14:27</td><td>поиск</td><td>базы «Стандарты», «Журнал методических документов»</td><td class="mono-ro">10.12.34.56</td></tr>
+            <tr><td>01.12.2026 14:07</td><td>поиск</td><td>база «Инструкции»</td><td class="mono-ro">10.12.34.56</td></tr>
+            <tr><td>01.12.2026 09:40</td><td>вход</td><td>—</td><td class="mono-ro">10.12.34.56</td></tr>
+            <tr><td>30.11.2026 18:50</td><td>просмотр документа</td><td>Служебный регламент отчётности.docx</td><td class="mono-ro">10.12.34.56</td></tr>
+          </tbody>
+        </table></div>
+      </div>
+    </div>
+    <div class="card__foot">
+      <button class="btn btn-primary" data-act="save" data-msg="Пользователь сохранён; изменение записано в журнал аудита">Сохранить</button>
+      <button class="btn" data-act="confirm-delete" data-msg="Пользователь удалён"><svg class="ic ic-s"><use href="#i-trash"/></svg>Удалить</button>
+      <span class="dirty-flag" id="user-dirty"><span class="dot"></span>несохранённые изменения</span>
+    </div>
+  </div>
+
+  <div class="card" data-user-view="new">
+    <div class="card__head"><h1>Новый пользователь</h1></div>
+    <div class="card__body">
+      <div class="form">
+        <label class="field field--full"><span class="lbl">Имя пользователя</span><input class="input" placeholder="Фамилия И. О."></label>
+        <div class="field field--full"><span class="lbl">Пароль</span><div class="row"><input class="input" type="password" value="••••••••" aria-label="Пароль" style="flex:1 1 160px"><button class="btn" data-act="password"><svg class="ic ic-s"><use href="#i-pencil"/></svg>Задать пароль</button></div><span class="hint">Минимум 8 символов; хранится хеш.</span></div>
+        <div class="field field--full"><span class="lbl">Роль</span><div class="seg"><label><input type="radio" name="newrole" checked><span>Пользователь</span></label><label><input type="radio" name="newrole"><span>Администратор</span></label></div></div>
+        <div class="field field--full"><span class="lbl">Ключ API</span><div class="row"><input class="input" value="не создан" readonly disabled aria-label="Ключ API" style="flex:1 1 220px"><button class="btn" data-act="toast" data-msg="Создайте пользователя, затем создайте ключ в его карточке">Создать</button></div></div>
+      </div>
+    </div>
+    <div class="card__foot"><button class="btn btn-primary" data-act="user-create">Создать</button><button class="btn btn-ghost" data-act="user-cancel">Отмена</button></div>
+  </div>
+</section>
+
+<!-- 9. Кабинет «Настройки»: разделы слева, форма справа; в состоянии «Требуется настройка» сверху чек-лист (4.4, 9) -->
+<section class="view view-settings only-admin" aria-label="Настройки">
+  <div class="set-wrap">
+    <nav class="set-nav" aria-label="Разделы настроек">
+      <button data-act="set" data-set="models" aria-current="true">Модели</button>
+      <button data-act="set" data-set="search">Подсистемы поиска</button>
+      <button data-act="set" data-set="pipeline">Конвейер</button>
+      <button data-act="set" data-set="entry">Точка входа</button>
+      <button data-act="set" data-set="security">Безопасность и доступ</button>
+      <button data-act="set" data-set="ui">Интерфейс</button>
+      <button data-act="set" data-set="integrations">Интеграции</button>
+    </nav>
+    <div class="set-body">
+      <div class="checklist" id="checklist" hidden>
+        <div class="checklist__head"><span>Настройка сервера</span><span class="muted small" id="chk-progress"></span><span class="spacer"></span><button class="btn btn-sm btn-primary" id="btn-finish" data-act="finish-setup" disabled>Завершить настройку</button></div>
+        <div class="chk done"><input type="checkbox" id="c1" checked data-chk><label class="t" for="c1"><strong>Администратор создан</strong><small>Учётная запись с ролью администратора существует.</small></label></div>
+        <div class="chk"><input type="checkbox" id="c2" data-chk><label class="t" for="c2"><strong>Модель эмбеддингов загружена</strong><small>Без неё векторный поиск невозможен.</small></label><span class="chip">обязательно</span><button class="btn btn-sm" data-act="set" data-set="models">Загрузить</button></div>
+        <div class="chk"><input type="checkbox" id="c3" data-chk><label class="t" for="c3"><strong>Подсистемы поиска подключены</strong><small>Qdrant и OpenSearch отвечают на пробный запрос.</small></label><span class="chip">обязательно</span><button class="btn btn-sm" data-act="set" data-set="search">Подключить</button></div>
+        <div class="chk"><input type="checkbox" id="c4" data-chk><label class="t" for="c4"><strong>LLM выбран</strong><small>Без LLM поиск работает в ограниченном режиме: без разбиения на подвопросы.</small></label><span class="chip">необязательно</span><button class="btn btn-sm" data-act="set" data-set="models">Выбрать</button></div>
+        <div class="chk"><input type="checkbox" id="c5" data-chk><label class="t" for="c5"><strong>Точка входа доступна</strong><small>Папка с документами подключена и читается.</small></label><span class="chip">необязательно</span><button class="btn btn-sm" data-act="set" data-set="entry">Как подключить</button></div>
+      </div>
+
+      <div class="set-sec is-cur" data-sec="models">
+        <h2>Модели</h2>
+        <p class="intro">Эмбеддинги обслуживают векторный канал, LLM — разбиение вопроса, подбор баз и суммаризацию. После любого изменения нажмите «Проверить»: ошибка в адресе или модели иначе обнаружится только при первом поиске.</p>
+        <div class="fgroup">
+          <h3>Модель эмбеддингов</h3>
+          <div class="form">
+            <div class="field field--wide"><span class="lbl">Источник</span><div class="seg"><label><input type="radio" name="emb-src" value="local" checked><span>Локально</span></label><label><input type="radio" name="emb-src" value="api"><span>OpenAI-совместимый сервер</span></label></div></div>
+            <label class="field" data-emb-local><span class="lbl">Имя модели на HuggingFace</span><input class="input" value="bge-m3"></label>
+            <label class="field" data-emb-local><span class="lbl">Устройство</span><select class="input"><option>Авто — GPU при наличии</option><option>CPU</option></select></label>
+            <label class="field" data-emb-api hidden><span class="lbl">Адрес сервера</span><input class="input" value="http://llm.local:11434"></label>
+            <label class="field" data-emb-api hidden><span class="lbl">Ключ API</span><input class="input" type="password" value="••••••••"></label>
+            <label class="field" data-emb-api hidden><span class="lbl">Имя модели</span><input class="input" value="bge-m3"></label>
+          </div>
+          <div class="row" data-emb-load><button class="btn" data-act="check" data-res="ok" data-msg="Модель загружена · 2,1 с · GPU"><svg class="ic ic-s"><use href="#i-download"/></svg>Загрузить</button><button class="btn btn-ghost" data-act="toast" data-msg="В макете не реализовано: загрузка из папки">Из папки</button><span class="st st--ok"><svg class="ic"><use href="#i-check"/></svg>загружена · 1024 измерения · косинусная метрика</span></div>
+          <p class="hint">Замена модели означает переиндексацию всех баз: эмбеддинги разных моделей несовместимы.</p>
+        </div>
+        <div class="fgroup">
+          <h3>LLM</h3>
+          <div class="form">
+            <div class="field field--wide"><span class="lbl">Источник</span><div class="seg"><label><input type="radio" name="llm-src" value="local" checked><span>Локально</span></label><label><input type="radio" name="llm-src" value="api"><span>OpenAI-совместимая API</span></label><label><input type="radio" name="llm-src" value="off"><span>Отключено</span></label></div></div>
+            <label class="field" data-llm-local hidden><span class="lbl">Имя модели на HuggingFace</span><input class="input" value="qwen2.5:3b"></label>
+            <label class="field" data-llm-api hidden><span class="lbl">Адрес сервера</span><input class="input" value="http://llm.local:11434"></label>
+            <label class="field" data-llm-api hidden><span class="lbl">Ключ API</span><input class="input" type="password" value="••••••••"></label>
+            <label class="field" data-llm-api hidden><span class="lbl">Имя модели</span><input class="input" value="qwen2.5:3b"></label>
+            <label class="field"><span class="lbl">Максимум подвопросов</span><input class="input" value="5"></label>
+            <label class="field"><span class="lbl">Таймаут, секунд</span><input class="input" value="20"></label>
+          </div>
+          <div class="row" data-llm-load hidden><button class="btn" data-act="check" data-res="ok" data-msg="Модель загружена · 4,8 с · GPU"><svg class="ic ic-s"><use href="#i-download"/></svg>Загрузить</button><button class="btn btn-ghost" data-act="toast" data-msg="В макете не реализовано: загрузка из папки">Из папки</button><span class="hint">Модель входит в контейнер (D-19) — загрузка нужна только при замене.</span></div>
+          <h4>Применение</h4>
+          <div class="row"><label class="check"><input type="checkbox" checked>разбиение вопроса</label><label class="check"><input type="checkbox" checked>подбор баз</label><label class="check"><input type="checkbox" checked>суммаризация</label><label class="check"><input type="checkbox" checked>ответ в JSON</label></div>
+          <div class="row"><button class="btn" data-act="check" data-res="ok" data-msg="Пробное разбиение: 3 подвопроса за 1,2 с · пробный эмбеддинг: 38 мс">Проверить</button><span class="res-line"></span></div>
+        </div>
+      </div>
+
+      <div class="set-sec" data-sec="search">
+        <h2>Подсистемы поиска</h2>
+        <p class="intro">База знаний индексируется только включёнными здесь каналами. «Проверить» отправляет пробный запрос по указанному адресу.</p>
+        <div class="fgroup">
+          <h3><label class="check"><input type="checkbox" checked>Векторная (Qdrant)</label></h3>
+          <div class="form">
+            <label class="field"><span class="lbl">Адрес</span><input class="input" value="qdrant:6333"></label>
+            <label class="field"><span class="lbl">Ключ API</span><input class="input" type="password" value="••••••••"></label>
+            <label class="field"><span class="lbl">Префикс коллекций</span><input class="input" value="lib_"></label>
+          </div>
+          <div class="row"><button class="btn" data-act="check" data-res="ok" data-msg="OK · 8 мс · коллекций: 5">Проверить</button><span class="res-line"></span></div>
+          <p class="hint">Зависит от модели эмбеддингов.</p>
+        </div>
+        <div class="fgroup">
+          <h3><label class="check"><input type="checkbox" checked>Полнотекстовая (OpenSearch)</label></h3>
+          <div class="form">
+            <label class="field"><span class="lbl">Адрес</span><input class="input" value="opensearch:9200"></label>
+            <label class="field"><span class="lbl">Учётная запись</span><input class="input" value="librarian"></label>
+            <label class="field"><span class="lbl">Префикс индексов</span><input class="input" value="lib_"></label>
+          </div>
+          <div class="row"><span class="lbl muted small">Языки анализаторов</span><label class="check"><input type="checkbox" checked>русский</label><label class="check"><input type="checkbox" checked>английский</label></div>
+          <div class="row"><button class="btn" data-act="check" data-res="ok" data-msg="OK · 11 мс · индексов: 5">Проверить</button><span class="res-line"></span></div>
+        </div>
+        <div class="fgroup">
+          <h3><label class="check"><input type="checkbox">Суммаризированная</label></h3>
+          <div class="form">
+            <label class="field"><span class="lbl">Глубина заголовков</span><select class="input"><option>До третьего уровня</option><option>До второго уровня</option></select></label>
+            <label class="field"><span class="lbl">Длина суммаризации, предложений</span><input class="input" value="5"></label>
+          </div>
+          <label class="check"><input type="checkbox">Включать для новых баз по умолчанию</label>
+          <p class="hint">Зависит от векторной подсистемы и LLM; без них остаётся выключенной.</p>
+        </div>
+        <div class="fgroup">
+          <h3>Общие параметры поиска</h3>
+          <div class="form">
+            <label class="field"><span class="lbl">Находок на подвопрос (топ)</span><input class="input" value="10"></label>
+            <label class="field"><span class="lbl">Показываются сразу</span><input class="input" value="3"></label>
+            <label class="field"><span class="lbl">Лимит находок на документ</span><input class="input" value="3"></label>
+            <label class="field"><span class="lbl">Параметр слияния RRF</span><input class="input" value="60"></label>
+            <label class="field"><span class="lbl">Вес родительского подвопроса</span><input class="input" value="0,7"></label>
+            <label class="field"><span class="lbl">Вес уточняющего подвопроса</span><input class="input" value="0,3"></label>
+          </div>
+          <p class="hint">Остаток находок сворачивается в строку «ещё N». Значения стартовые, настраиваются (П-02).</p>
+        </div>
+      </div>
+
+      <div class="set-sec" data-sec="pipeline">
+        <h2>Конвейер</h2>
+        <p class="intro">Лимиты обработки защищают очередь от тяжёлых файлов и зависших конвертеров: превышение даёт ошибку с указанием причины (FR-17), а не блокирует работу. Значения ниже — примерные, их устанавливает администратор.</p>
+        <div class="fgroup">
+          <h3>Лимиты обработки</h3>
+          <div class="form">
+            <label class="field"><span class="lbl">Максимальный размер файла, МБ</span><input class="input" value="100" inputmode="numeric"></label><span class="hint" style="grid-column:1/-1;margin-top:-8px">0 — без ограничения; одинаковые лимиты для всех баз.</span>
+            <label class="field"><span class="lbl">Время на файл, секунд (0 — без ограничения)</span><input class="input" value="120" inputmode="numeric"></label>
+            <label class="field"><span class="lbl">Параллельных задач</span><input class="input" value="2"></label>
+          </div>
+        </div>
+        <div class="fgroup">
+          <h3>Языки OCR (FR-13)</h3>
+          <div class="row"><label class="check"><input type="checkbox" checked>русский</label><label class="check"><input type="checkbox" checked>английский</label></div>
+          <p class="hint">Языки входят в снимок настроек задания: воркер работает без метабазы.</p>
+        </div>
+        <div class="fgroup">
+          <h3>Чанкинг для новых баз по умолчанию (FR-1, Q-16)</h3>
+          <div class="form">
+            <label class="field field--full"><span class="lbl">Стратегия</span><select class="input"><option>По заголовкам (#, ##, ###) с коррекцией объёма</option></select></label>
+            <label class="field"><span class="lbl">Целевой размер чанка, символов</span><input class="input" value="800"></label>
+            <label class="field"><span class="lbl">Перекрытие, символов</span><input class="input" value="100"></label>
+          </div>
+          <p class="hint">Параметры конкретной базы переопределяются в её карточке.</p>
+        </div>
+        <div class="fgroup">
+          <h3>Плохие файлы</h3>
+          <p>Неподдерживаемые, защищённые паролем и повреждённые файлы всегда пропускаются с записью в журнал (Q-18) — это поведение системы, оно не настраивается.</p>
+          <p class="hint">Таблицы XLSX исключены из обработки (U-14): файл получает статус SKIPPED с кодом причины.</p>
+        </div>
+      </div>
+
+      <div class="set-sec" data-sec="entry">
+        <h2>Точка входа</h2>
+        <p class="intro">Единая папка, из которой базы знаний берут документы. Сервер только читает её; состав файлов меняется вне системы.</p>
+        <dl class="kv">
+          <dt>Путь</dt><dd class="mono-ro">/вход</dd>
+          <dt>Доступность</dt><dd><span class="st st--ok"><svg class="ic"><use href="#i-check"/></svg>доступна</span> <span class="hint">· проверено 01.12.2026 14:20</span></dd>
+        </dl>
+        <div class="row"><button class="btn" data-act="check" data-res="ok" data-msg="OK · /вход доступна · свободных подпапок: 2">Проверить</button><span class="res-line"></span></div>
+        <div class="fgroup">
+          <h3>Подпапки</h3>
+          <div class="table-wrap"><table>
+            <thead><tr><th>Подпапка</th><th class="num">Файлов</th><th>Привязка</th></tr></thead>
+            <tbody>
+              <tr><td>Стандарты</td><td class="num">128</td><td>база «Стандарты»</td></tr>
+              <tr><td>Журнал_МД</td><td class="num">260</td><td>база «Журнал методических документов»</td></tr>
+              <tr><td>Инструкции</td><td class="num">64</td><td>база «Инструкции»</td></tr>
+              <tr><td>Проекты_2027</td><td class="num">340</td><td class="muted">свободна — выбирается при создании базы</td></tr>
+              <tr><td>Шаблоны</td><td class="num">52</td><td class="muted">свободна</td></tr>
+            </tbody>
+          </table></div>
+          <p class="hint">Если папка недоступна, проверьте монтирование и права учётной записи сервиса, затем нажмите «Проверить». Каждая подпапка привязывается не более чем к одной базе.</p>
+        </div>
+      </div>
+
+      <div class="set-sec" data-sec="security">
+        <h2>Безопасность и доступ</h2>
+        <p class="intro">Анонимный доступ — глобальный выключатель: пока он включён, без входа ищут только по базам с пометкой «Доступно всем».</p>
+        <div class="fgroup">
+          <label class="check"><input type="checkbox" checked>Разрешить поиск без входа</label>
+          <label class="check"><input type="checkbox" checked>Разрешить разбиение вопроса анонимным пользователям</label>
+          <label class="check"><input type="checkbox" checked>Разрешить смену собственного пароля</label>
+        </div>
+        <div class="fgroup">
+          <h3>Сессия и вход</h3>
+          <div class="form">
+            <label class="field"><span class="lbl">Сессия, часов</span><input class="input" value="12"></label>
+            <label class="field"><span class="lbl">«Запомнить меня», дней</span><input class="input" value="30"></label>
+            <label class="field"><span class="lbl">Минимальная длина пароля</span><input class="input" value="8"></label>
+            <label class="field"><span class="lbl">Блокировка после попыток</span><input class="input" value="5"></label>
+            <label class="field"><span class="lbl">Блокировка, минут</span><input class="input" value="15"></label>
+          </div>
+        </div>
+        <div class="fgroup">
+          <h3>Хранение</h3>
+          <div class="form">
+            <label class="field"><span class="lbl">Журнал аудита, дней</span><input class="input" value="180"></label>
+            <label class="field"><span class="lbl">История поисков, дней</span><input class="input" value="180"></label>
+          </div>
+          <div class="row"><button class="btn" data-act="toast" data-msg="Выгрузка CSV: в макете не реализовано">Выгрузить журнал аудита</button></div>
+        </div>
+      </div>
+
+      <div class="set-sec" data-sec="ui">
+        <h2>Интерфейс</h2>
+        <p class="intro">Настройки применяются к тем, кто не выбрал их в профиле.</p>
+        <div class="form">
+          <label class="field"><span class="lbl">Язык по умолчанию</span><select class="input"><option>Русский</option><option>English</option></select></label>
+          <label class="field"><span class="lbl">Тема по умолчанию</span><select class="input"><option>Светлая</option><option>Тёмная</option></select></label>
+          <label class="check"><input type="checkbox" checked>Брать язык анонимного пользователя из локали браузера</label>
+        </div>
+        <div class="fgroup">
+          <h3>Включённые локали</h3>
+          <div class="row"><label class="check"><input type="checkbox" checked>русская</label><label class="check"><input type="checkbox" checked>английская</label></div>
+        </div>
+      </div>
+
+      <div class="set-sec" data-sec="integrations">
+        <h2>Интеграции</h2>
+        <p class="intro">Внешние программы обращаются к серверу через REST API и MCP, входя по ключу API пользователя.</p>
+        <div class="fgroup">
+          <h3>MCP для агентов</h3>
+          <label class="check"><input type="checkbox" checked>Включить MCP-сервер</label>
+          <div class="row"><input class="input mono-ro" readonly value="https://librarian.local/mcp" aria-label="Адрес подключения MCP" style="flex:1 1 260px"><button class="btn" data-act="toast" data-msg="Адрес скопирован">Скопировать</button></div>
+          <p class="hint">Адрес только для чтения; права агента определяются ключом.</p>
+        </div>
+        <div class="fgroup">
+          <h3>Как подключить агента</h3>
+          <ol class="steps">
+            <li>Создайте пользователя для агента в кабинете «Пользователи».</li>
+            <li>В его карточке создайте ключ API и выдайте агенту.</li>
+            <li>Укажите агенту адрес MCP и ключ; доступ к базам настраивается в карточках баз.</li>
+          </ol>
+          <div class="row"><button class="btn btn-ghost" data-act="toast" data-msg="В макете нет ссылки: документация API публикуется отдельно">Документация API</button></div>
+        </div>
+      </div>
+      <div class="set-save" id="set-save" hidden><span>Несохранённые изменения настроек</span><span class="spacer"></span><button class="btn btn-sm btn-primary" data-act="set-save">Сохранить</button><button class="btn btn-sm" data-act="set-cancel">Отменить</button></div>
+    </div>
+  </div>
+</section>
+
+<!-- 10. Мониторинг -->
+<section class="view view-monitoring only-admin" aria-label="Мониторинг">
+  <div class="work__head"><h1>Мониторинг</h1><span class="muted small">обновлено 14:27 · автообновление раз в минуту</span><span class="spacer"></span><button class="btn btn-sm" data-act="mon-refresh"><svg class="ic ic-s"><use href="#i-refresh"/></svg>Обновить</button></div>
+  <div class="work__body">
+    <div class="subtabs">
+      <button data-act="mon" data-mon="state" aria-pressed="true">Состояние компонентов</button>
+      <button data-act="mon" data-mon="audit" aria-pressed="false">Журнал аудита</button>
+      <button data-act="mon" data-mon="errors" aria-pressed="false">Ошибки конвейера</button>
+    </div>
+
+    <div data-monpane="state" class="monpane">
+      <div class="tiles">
+        <div class="tile"><span class="lbl">Очередь заданий</span><b id="tile-queue">2</b><span class="small muted" id="tile-queue-n">в работе 1 · ошибок за сутки 0</span></div>
+        <div class="tile"><span class="lbl">Диск результатов</span><b>64 %</b><span class="small muted">занято под архивы и индексы</span></div>
+        <div class="tile"><span class="lbl">Версия</span><b>1.3.0</b><span class="small muted">сборка от 30.11.2026</span></div>
+      </div>
+      <div class="table-wrap"><table>
+        <thead><tr><th>Компонент</th><th>Состояние</th><th class="num">Время отклика</th><th>Примечание</th></tr></thead>
+        <tbody>
+          <tr><td>Приложение</td><td><span class="st st--ok"><svg class="ic"><use href="#i-check"/></svg>OK</span></td><td class="num">0,4 с</td><td class="muted">—</td></tr>
+          <tr><td>PostgreSQL (метабаза)</td><td><span class="st st--ok"><svg class="ic"><use href="#i-check"/></svg>OK</span></td><td class="num">2,1 с</td><td class="muted">—</td></tr>
+          <tr><td>Qdrant</td><td><span class="st st--ok"><svg class="ic"><use href="#i-check"/></svg>OK</span></td><td class="num">8,3 мс</td><td class="muted">коллекций: 5</td></tr>
+          <tr><td>OpenSearch</td><td><span class="st st--ok"><svg class="ic"><use href="#i-check"/></svg>OK</span></td><td class="num">11,0 мс</td><td class="muted">индексов: 5</td></tr>
+          <tr><td>Очередь заданий</td><td id="mon-queue"><span class="st st--ok"><svg class="ic"><use href="#i-check"/></svg>OK</span></td><td class="num">—</td><td class="muted" id="mon-queue-n">в очереди 2 · в работе 1</td></tr>
+          <tr><td>Модель эмбеддингов</td><td><span class="st st--ok"><svg class="ic"><use href="#i-check"/></svg>OK</span></td><td class="num">—</td><td class="muted">загружена · bge-m3</td></tr>
+          <tr><td>LLM</td><td id="mon-llm"><span class="st st--ok"><svg class="ic"><use href="#i-check"/></svg>OK</span></td><td class="num" id="mon-llm-t">1,8 с</td><td class="muted" id="mon-llm-n">разбиение вопроса включено</td></tr>
+          <tr><td>Точка входа</td><td><span class="st st--ok"><svg class="ic"><use href="#i-check"/></svg>OK</span></td><td class="num">—</td><td class="muted mono-ro">/вход</td></tr>
+        </tbody>
+      </table></div>
+    </div>
+
+    <div data-monpane="audit" class="monpane" hidden>
+      <div class="filters">
+        <input class="input" type="search" placeholder="Пользователь" aria-label="Пользователь">
+        <select class="input" aria-label="Действие"><option>Любое действие</option><option>вход</option><option>поиск</option><option>изменение базы</option><option>изменение доступа</option><option>ключи API</option><option>настройки</option></select>
+        <input class="input" type="date" value="2026-11-01" aria-label="Начало периода">
+        <input class="input" type="date" value="2026-12-01" aria-label="Конец периода">
+        <button class="btn" data-act="toast" data-msg="Выгрузка CSV: в макете не реализовано">Выгрузить CSV</button>
+      </div>
+      <div class="table-wrap"><table class="log">
+        <thead><tr><th>Когда</th><th>Кто</th><th>Действие</th><th>Объект</th><th>Адрес</th><th>Результат</th></tr></thead>
+        <tbody>
+          <tr><td>01.12.2026 14:27</td><td>Иванов И. И.</td><td>поиск</td><td>базы «Стандарты», «Журнал методических документов»</td><td class="mono-ro">10.12.34.56</td><td><span class="st st--ok"><svg class="ic"><use href="#i-check"/></svg>успех</span></td></tr>
+          <tr><td>01.12.2026 10:05</td><td>Админова А. А.</td><td>изменение доступа</td><td>база «Стандарты»: доступна всем</td><td class="mono-ro">10.12.34.10</td><td><span class="st st--ok"><svg class="ic"><use href="#i-check"/></svg>успех</span></td></tr>
+          <tr><td>30.11.2026 18:40</td><td>Админова А. А.</td><td>просмотр ключа</td><td>пользователь «Иванов И. И.»</td><td class="mono-ro">10.12.34.10</td><td><span class="st st--ok"><svg class="ic"><use href="#i-check"/></svg>успех</span></td></tr>
+          <tr><td>30.11.2026 09:12</td><td>mcp_bot</td><td>вход по ключу</td><td>—</td><td class="mono-ro">10.12.40.7</td><td><span class="st st--ok"><svg class="ic"><use href="#i-check"/></svg>успех</span></td></tr>
+          <tr><td>29.11.2026 16:02</td><td>Петров П. П.</td><td>вход</td><td>—</td><td class="mono-ro">10.12.34.22</td><td><span class="st st--err"><svg class="ic"><use href="#i-alert"/></svg>отказ: неверный пароль</span></td></tr>
+          <tr><td>29.11.2026 09:30</td><td>Админова А. А.</td><td>настройки</td><td>Подсистемы поиска › Qdrant: адрес</td><td class="mono-ro">10.12.34.10</td><td><span class="st st--ok"><svg class="ic"><use href="#i-check"/></svg>успех</span></td></tr>
+        </tbody>
+      </table></div>
+      <p class="hint">Записи хранятся 180 дней (Q-25). В журнал попадают входы, изменения баз и доступа, ключи, настройки и просмотры ключей.</p>
+    </div>
+
+    <div data-monpane="errors" class="monpane" hidden>
+      <div class="filters">
+        <select class="input" aria-label="База"><option>Все базы</option><option>Стандарты</option><option>Журнал методических документов</option><option>Инструкции</option></select>
+        <select class="input" aria-label="Инструмент"><option>Все инструменты</option><option>pandoc</option><option>docling</option><option>ocrmypdf</option><option>ddjvu</option></select>
+        <input class="input" type="date" value="2026-11-24" aria-label="Начало периода">
+        <input class="input" type="date" value="2026-12-01" aria-label="Конец периода">
+      </div>
+      <div class="table-wrap"><table>
+        <thead><tr><th>Когда</th><th>База</th><th>Файл</th><th>Инструмент</th><th>Причина</th><th>Действия</th></tr></thead>
+        <tbody>
+          <tr><td>01.12.2026 03:07</td><td>Журнал методических документов</td><td>Приказ_2018.pdf</td><td class="mono-ro">ocrmypdf</td><td><span class="st st--err"><svg class="ic"><use href="#i-alert"/></svg>TIMEOUT — превышено время обработки</span></td><td><button class="btn btn-sm" data-act="toast" data-msg="Файл поставлен в очередь на повторную обработку">Переобработать</button></td></tr>
+          <tr><td>01.12.2026 03:07</td><td>Инструкции</td><td>Скан_042.pdf</td><td class="mono-ro">ocrmypdf</td><td><span class="st st--err"><svg class="ic"><use href="#i-alert"/></svg>PROTECTED — файл защищён паролем</span></td><td><button class="btn btn-sm" data-act="toast" data-msg="Файл поставлен в очередь на повторную обработку">Переобработать</button></td></tr>
+          <tr><td>01.12.2026 03:07</td><td>Инструкции</td><td>Регламент_2015.doc</td><td class="muted">—</td><td><span class="st st--off"><svg class="ic"><use href="#i-skip"/></svg>SKIPPED / UNSUPPORTED — формат не поддерживается</span></td><td class="muted">—</td></tr>
+        </tbody>
+      </table></div>
+      <p class="hint">Ошибка остаётся в журнале до успешной переобработки; повтор идемпотентен — частичный результат удаляется.</p>
+    </div>
+  </div>
+</section>
+
+<!-- Служебный экран макета: палитра и токены (заполняется скриптом) -->
+<section class="view view-palette" aria-label="Палитра и токены">
+  <div class="work__head"><h1>Палитра и токены</h1><span class="muted small">служебный экран макета — не часть интерфейса</span></div>
+  <div class="work__body"><div class="pal">
+    <div><h2>Шкала серого — 10 ступеней</h2><p class="hint">Тёмная тема — инверсия светлой: те же ступени в обратном порядке. Цвета нет: состояния передаются формой иконки и текстом.</p><div class="pal-scale" id="pal-scale"></div></div>
+    <div><h2>Семантические токены темы</h2><div class="table-wrap"><table id="pal-tokens"><thead><tr><th>Токен</th><th>Значение</th><th>Пример</th><th class="num">Контраст на поверхности</th><th>Где используется</th></tr></thead><tbody></tbody></table></div></div>
+    <div><h2>Элементы</h2><div class="state-demo">
+      <button class="btn btn-primary">Основная кнопка</button><button class="btn">Вторичная кнопка</button><button class="btn btn-ghost">Ссылочная</button><button class="btn" disabled>Недоступная</button><button class="btn"><svg class="ic ic-s"><use href="#i-trash"/></svg>Удалить</button>
+      <span class="chip">метка</span><input class="input" style="max-width:220px" placeholder="Поле ввода"><input class="input" style="max-width:220px" value="Текст поля" readonly>
+    </div></div>
+    <div><h2>Состояния — иконкой и текстом, без цвета</h2><div class="state-demo">
+      <span class="st st--ok"><svg class="ic"><use href="#i-check"/></svg>готово / найдено</span>
+      <span class="st"><span class="spin"></span>в работе</span>
+      <span class="st st--part"><svg class="ic"><use href="#i-half"/></svg>найдено частично</span>
+      <span class="st st--err"><svg class="ic"><use href="#i-alert"/></svg>ошибка</span>
+      <span class="st st--off"><svg class="ic"><use href="#i-skip"/></svg>пропущен / не найдено</span>
+      <span class="st st--off"><svg class="ic"><use href="#i-dash"/></svg>нет данных</span>
+      <span class="st"><svg class="ic"><use href="#i-lock"/></svg>с ограничением</span>
+      <span class="st"><svg class="ic"><use href="#i-globe"/></svg>доступна всем</span>
+    </div></div>
+    <div><h2>Скелет загрузки</h2><div class="state-demo" style="flex-direction:column;align-items:stretch;max-width:360px"><div class="skel skel--w80"></div><div class="skel"></div><div class="skel skel--w40"></div></div></div>
+  </div></div>
+</section>
+
+<!-- 4.2 Страницы состояний сервера -->
+<section class="view view-setup-page" aria-label="Система настраивается">
+  <div class="center"><div class="panel">
+    <span class="st st--err"><svg class="ic"><use href="#i-alert"/></svg>Требуется настройка</span>
+    <h1>Система настраивается</h1>
+    <p>Сервер запущен впервые или настройка не завершена. Поиск и работа с базами недоступны, пока не закрыты обязательные шаги. Войти может только администратор — после входа откроется чек-лист настройки.</p>
+    <div class="row"><button class="btn btn-primary" data-act="login">Войти как администратор</button></div>
+    <p class="hint">Через «Панель макета» можно переключить роль и состояние сервера.</p>
+  </div></div>
+</section>
+<section class="view view-down" aria-label="Сервис недоступен">
+  <div class="center"><div class="panel">
+    <h1>Сервис временно недоступен</h1>
+    <p>Сервер не отвечает. Попробуйте позже; введённый вопрос сохранится в истории браузера.</p>
+    <div class="row"><button class="btn" data-act="mock-state-ready">Повторить</button></div>
+  </div></div>
+</section>
+
+</main>
+
+<!-- Панель просмотра документа: правая половина рабочей области; уже 1200 px — на весь экран (5.5) -->
+<aside class="viewer" id="viewer" aria-label="Просмотр документа">
+  <div class="viewer__bar">
+    <div class="viewer__title"><svg class="ic"><use href="#i-doc"/></svg><span id="viewer-title">Служебный регламент отчётности.docx</span></div>
+    <button class="icon-btn tip tip--b" id="btn-max" data-tip="Развернуть" aria-label="Развернуть" data-act="viewer-max"><svg class="ic"><use href="#i-max"/></svg></button>
+    <button class="icon-btn tip tip--r" data-tip="Открыть в новой вкладке" aria-label="Открыть в новой вкладке" data-act="toast" data-msg="В макете не реализовано: новая вкладка"><svg class="ic"><use href="#i-ext"/></svg></button>
+    <button class="icon-btn tip tip--r" data-tip="Закрыть" aria-label="Закрыть" data-act="viewer-close"><svg class="ic"><use href="#i-x"/></svg></button>
+  </div>
+  <div class="viewer__tools">
+    <button class="btn btn-sm" data-act="toast" data-msg="Скачивание: в макете не реализовано"><svg class="ic ic-s"><use href="#i-download"/></svg>Скачать исходный файл</button>
+    <button class="btn btn-sm" data-act="toast" data-msg="Скачивание: в макете не реализовано"><svg class="ic ic-s"><use href="#i-download"/></svg>Скачать md.zip</button>
+    <span class="spacer"></span>
+    <button class="btn btn-sm btn-ghost" data-act="toc" aria-pressed="false"><svg class="ic ic-s"><use href="#i-list"/></svg>Оглавление</button>
+  </div>
+  <ol class="toc" id="toc" hidden>
+    <li><a href="#d1">1. Общие положения</a></li>
+    <li><a href="#d2">2. Термины</a></li>
+    <li><a href="#d3">3. Порядок подготовки и сдачи отчётности</a></li>
+    <li class="lvl2"><a href="#d31">3.1. Форма отчёта</a></li>
+    <li class="lvl2"><a href="#d32">3.2. Сроки сдачи</a></li>
+    <li class="lvl2"><a href="#d33">3.3. Ответственные</a></li>
+    <li><a href="#d4">4. Хранение</a></li>
+  </ol>
+  <article class="viewer__doc" id="viewer-doc">
+    <p class="doc-crumb" id="viewer-crumb">Инструкции / отчётность / служебный_регламент_отчётности.docx</p>
+    <h1>Служебный регламент отчётности</h1>
+    <h2 id="d1">1. Общие положения</h2>
+    <p>1.1. Настоящий регламент устанавливает порядок подготовки, согласования и сдачи отчётности структурными подразделениями организации.</p>
+    <p>1.2. Регламент обязателен для всех подразделений, включая филиалы и представительства.</p>
+    <h2 id="d2">2. Термины</h2>
+    <p>Отчётный период — квартал, календарный год или иной период, установленный учётной политикой. Отчёт — документ, содержащий сведения о деятельности подразделения за отчётный период.</p>
+    <h2 id="d3">3. Порядок подготовки и сдачи отчётности</h2>
+    <h3 id="d31">3.1. Форма отчёта</h3>
+    <p>Отчёт готовится по утверждённой форме и подписывается руководителем подразделения. Электронная копия размещается в общей папке в формате PDF.</p>
+    <h3 id="d32">3.2. Сроки сдачи</h3>
+    <p>Отчёт за квартал сдаётся <mark>не позднее 15 числа</mark> месяца, следующего за отчётным. Дата считается по штампу канцелярии; при совпадении с выходным днём срок переносится на ближайший рабочий день. Годовой отчёт сдаётся не позднее 20 января.</p>
+    <h3 id="d33">3.3. Ответственные</h3>
+    <p>Ответственным за подготовку и своевременную сдачу отчёта является руководитель финансового отдела. Контроль исполнения возложен на заместителя директора по экономике.</p>
+    <h2 id="d4">4. Хранение</h2>
+    <p>Подписанные оригиналы отчётов хранятся в архиве подразделения в течение пяти лет; электронные копии — в общей папке бессрочно.</p>
+  </article>
+</aside>
+
+</div><!-- /.body -->
+<!-- Затемняющая подложка выдвижного списка и уведомление -->
+<button class="backdrop" data-act="list-close" aria-label="Закрыть список" tabindex="-1"></button>
+<div class="toast" id="toast" role="status" aria-live="polite"></div>
+
+<!-- 6.3 Диалоги -->
+<dialog class="dlg" id="dlg-login" aria-labelledby="login-title">
+  <form method="dialog" class="dlg__body" id="login-form">
+    <h2 id="login-title">Вход</h2>
+    <label class="field"><span class="lbl">Имя пользователя</span><input class="input" name="username" autocomplete="username" required></label>
+    <label class="field"><span class="lbl">Пароль</span><input class="input" type="password" name="password" autocomplete="current-password" required></label>
+    <label class="check"><input type="checkbox" checked>Запомнить меня на 30 дней</label>
+    <p class="hint">Сессия — 12 часов. Для макета: имя «admin» — администратор, любое другое — пользователь; в состоянии «Требуется настройка» входит только администратор.</p>
+    <div class="dlg__actions"><button class="btn" value="cancel">Отмена</button><button class="btn btn-primary" value="ok">Войти</button></div>
+  </form>
+</dialog>
+
+<dialog class="dlg" id="dlg-profile" aria-labelledby="profile-title">
+  <div class="dlg__body">
+    <h2 id="profile-title">Профиль</h2>
+    <dl class="kv">
+      <dt>Имя пользователя</dt><dd class="u-name">Иванов И. И.</dd>
+      <dt>Роль</dt><dd class="u-role">Пользователь</dd>
+    </dl>
+    <div class="field"><span class="lbl">Тема</span>
+      <div class="seg" id="prof-theme"><label><input type="radio" name="ptheme" value="light" checked><span>Светлая</span></label><label><input type="radio" name="ptheme" value="dark"><span>Тёмная</span></label></div></div>
+    <label class="field"><span class="lbl">Язык</span><select class="input" id="prof-lang"><option>Русский</option><option>English</option></select><span class="hint">В макете перевода нет — смена языка покажет уведомление.</span></label>
+    <div class="row"><button class="btn" data-act="password"><svg class="ic ic-s"><use href="#i-key"/></svg>Сменить пароль</button></div>
+    <div class="dlg__actions"><button class="btn" data-act="dlg-close" data-dlg="dlg-profile">Закрыть</button></div>
+  </div>
+</dialog>
+
+<dialog class="dlg" id="dlg-password" aria-labelledby="pw-title">
+  <form method="dialog" class="dlg__body" id="pw-form">
+    <h2 id="pw-title">Сменить пароль</h2>
+    <label class="field"><span class="lbl">Текущий пароль</span><input class="input" type="password" autocomplete="current-password" required></label>
+    <label class="field"><span class="lbl">Новый пароль</span><input class="input" type="password" autocomplete="new-password" required minlength="8"><span class="hint">Минимум 8 символов.</span></label>
+    <label class="field"><span class="lbl">Повторите новый пароль</span><input class="input" type="password" autocomplete="new-password" required></label>
+  </form>
+    <div class="dlg__actions"><button class="btn" data-act="dlg-close" data-dlg="dlg-password">Отмена</button><button class="btn btn-primary" form="pw-form" value="ok">Сменить</button></div>
+</dialog>
+
+<dialog class="dlg" id="dlg-confirm" aria-labelledby="confirm-title">
+  <div class="dlg__body">
+    <h2 id="confirm-title">Подтверждение</h2>
+    <p class="muted" id="confirm-text"></p>
+    <div class="dlg__actions"><button class="btn" data-act="dlg-close" data-dlg="dlg-confirm">Отмена</button><button class="btn btn-primary" id="confirm-ok">ОК</button></div>
+  </div>
+</dialog>
+
+<!-- Панель управления макетом: переключает роль, тему, состояние сервера и экран. В интерфейс не входит. -->
+<div class="mockbar expanded" id="mockbar" role="region" aria-label="Панель макета">
+  <div class="mockbar__row">
+    <button class="mockbar__title" data-act="mock-toggle" aria-expanded="true">Панель макета <small>— не часть интерфейса</small><svg class="ic ic-s" id="mock-chev" aria-hidden="true"><use href="#i-chev-d"/></svg></button>
+    <div class="mockbar__groups" id="mock-groups">
+      <div class="mgroup"><span>Роль</span><div class="mseg" data-mock="role"><button data-act="mock" data-k="role" data-v="anon">Аноним</button><button data-act="mock" data-k="role" data-v="user">Пользователь</button><button data-act="mock" data-k="role" data-v="admin">Администратор</button></div></div>
+      <div class="mgroup"><span>Тема</span><div class="mseg" data-mock="theme"><button data-act="mock" data-k="theme" data-v="light">Светлая</button><button data-act="mock" data-k="theme" data-v="dark">Тёмная</button></div></div>
+      <div class="mgroup"><span>Сервер</span><div class="mseg" data-mock="state"><button data-act="mock" data-k="state" data-v="setup">Требуется настройка</button><button data-act="mock" data-k="state" data-v="limited">Ограниченный режим</button><button data-act="mock" data-k="state" data-v="ready">Готов</button><button data-act="mock" data-k="state" data-v="down">Недоступен</button></div></div>
+      <div class="mgroup"><span>Экран</span><select class="msel" data-mock="view" aria-label="Экран">
+        <option value="search">Поиск</option><option value="kbs">Базы знаний</option><option value="users">Пользователи</option><option value="settings">Настройки</option><option value="monitoring">Мониторинг</option><option value="palette">Палитра и токены</option><option value="setup-page">Страница «Система настраивается»</option><option value="down">Страница «Недоступен»</option>
+      </select></div>
+      <div class="mgroup" id="mock-search-group"><span>Состояние поиска</span><select class="msel" data-mock="search" aria-label="Состояние поиска">
+        <option value="idle">Пустая форма</option><option value="running">Идёт поиск</option><option value="result" selected>Результат</option><option value="snap">Результат из истории (снимок)</option><option value="nollm">LLM недоступен</option><option value="notfound">Ничего не найдено</option><option value="error">Ошибка</option><option value="nosources">Нет открытых баз</option>
+      </select></div>
+      <div class="mgroup"><button class="btn btn-sm" data-act="mock-reset">Сброс</button></div>
+    </div>
+  </div>
+</div>
+
+<style>
+/* Видимость вариантов карточек кабинетов */
+[data-kb-view],[data-user-view]{display:none}
+body[data-kb="card"] [data-kb-view="card"],body[data-kb="new"] [data-kb-view="new"]{display:flex}
+body[data-user="card"] [data-user-view="card"],body[data-user="new"] [data-user-view="new"]{display:flex}
+body[data-role="anon"] .anon-hide{display:none!important}
+/* Состояние «идёт поиск»: блок-каркас со скелетом */
+.block .b-skel{display:none}
+body[data-search="running"] .block.pending .b-skel{display:flex}
+body[data-search="running"] .block.pending .b-body,body[data-search="running"] .block.pending .b-head button{display:none}
+/* Снимок из истории: документ удалён из базы */
+.gone-note{display:none;margin-top:6px;font-size:.84rem;color:var(--fg-secondary)}
+body[data-search="snap"] .finding.is-gone .f-actions,body.snap-stale .finding.is-gone .f-actions{display:none}
+body[data-search="snap"] .finding.is-gone .gone-note,body.snap-stale .finding.is-gone .gone-note{display:block}
+/* Первичная настройка: поиск скрыт, кабинеты недоступны */
+body[data-state="setup"] .rail button[data-view="search"]{display:none}
+.rail button:disabled{opacity:.4;cursor:not-allowed}
+/* Подложка только у выдвижного списка */
+@media(min-width:1280px){body.list-open .backdrop{display:none}}
+.card__foot{bottom:var(--mockbar-h)}
+/* Оболочка на всю высоту окна (>= 768 px): шапка и баннер сверху, рельса и список закреплены,
+   прокручивается только содержимое рабочей области. Уже 768 px страница прокручивается целиком. */
+@media(min-width:768px){
+  body{display:flex;flex-direction:column;height:calc(100vh - var(--mockbar-h));padding-bottom:0}
+  .topbar,.banner{flex:none}
+  .body{flex:1 1 auto;min-height:0}
+  .work{min-height:0}
+  .view{min-height:0;overflow:auto}
+  .card__foot{bottom:0}
+}.monpane{display:flex;flex-direction:column;gap:12px}
+.steps{list-style:decimal;padding-left:22px;display:flex;flex-direction:column;gap:6px}
+.set-save{position:sticky;bottom:0;display:flex;flex-wrap:wrap;gap:8px;align-items:center;padding:10px 12px;border:1px solid var(--border-control);border-radius:var(--r-m);background:var(--bg-surface);font-size:.88rem;box-shadow:0 -4px 16px rgba(0,0,0,.06)}
+.q-head .rev{margin-left:8px}
+@media(max-width:767.98px){.tabs{flex-wrap:wrap;overflow:visible;row-gap:0}.kv{grid-template-columns:1fr;gap:2px}.kv dd{margin-bottom:6px}.card__foot{display:grid;grid-template-columns:1fr 1fr}.card__foot > .btn-primary,.card__foot > .dirty-flag{grid-column:1/-1}}
+.mockbar__title{display:inline-flex;align-items:center;gap:6px;background:none;border:0;color:var(--g0);padding:2px 0;min-height:32px;font-weight:600;text-align:left}
+.mockbar__title small{font-weight:400;color:var(--g3)}
+#mock-chev{transition:transform .15s}
+.mockbar.expanded #mock-chev{transform:rotate(180deg)}
+.mockbar__groups{display:contents}
+.mockbar:not(.expanded) .mockbar__groups{display:none}
+</style>
+
+<script>
+(function(){
+  'use strict';
+  var $ = function(s, r){ return (r || document).querySelector(s); };
+  var $$ = function(s, r){ return Array.prototype.slice.call((r || document).querySelectorAll(s)); };
+  var body = document.body, root = document.documentElement;
+  var DEFAULTS = { role: 'admin', theme: 'light', state: 'ready', view: 'search', search: 'result' };
+  var S = Object.assign({}, DEFAULTS);
+  var ADMIN_VIEWS = ['kbs', 'users', 'settings', 'monitoring'];
+  var kbCur = 'std', userCur = 'iva', setCur = 'models', monCur = 'state', rev = 2;
+  var confirmCb = null, timers = [], toastTimer = null;
+
+  /* ---------- Данные макета (примеры из UI-документа) ---------- */
+  var KBS = {
+    std: { title: 'Стандарты', status: ['ok', 'готова'], acl: ['i-globe', 'доступна всем'], docs: '128 документов', chip: 'векторная · полнотекстовая',
+      idx: 'векторная, полнотекстовая', aclText: 'доступно всем', state: 'готова · 128 документов · 2 412 чанков', upd: '01.12.2026 03:04 · завершено, ошибок нет', path: '/вход/Стандарты', desc: 'Стандарты организации, методы и регламенты' },
+    jmd: { title: 'Журнал методических документов', status: ['proc', 'обновление'], acl: ['i-lock', 'с ограничением'], docs: '214 / 260 документов', chip: 'векторная · полнотекстовая · суммаризированная',
+      idx: 'векторная, полнотекстовая, суммаризированная', aclText: 'доступно только указанным (4 пользователя)', state: 'обновление · обработано 214 из 260 файлов', upd: 'обновление идёт · начато 01.12.2026 03:00 · обработано 214 из 260', path: '/вход/Журнал_МД', desc: 'Методические документы и указания' },
+    ins: { title: 'Инструкции', status: ['err', 'готова с ошибками'], acl: ['i-lock', 'с ограничением'], docs: '64 документа', chip: 'векторная · полнотекстовая',
+      idx: 'векторная, полнотекстовая', aclText: 'доступно только указанным (5 пользователей)', state: 'готова с ошибками · не обработано 3 файла', upd: '01.12.2026 03:07 · завершено с ошибками (3 файла)', path: '/вход/Инструкции', desc: 'Инструкции и регламенты подразделений' },
+    prj: { title: 'Проекты_2027', status: ['err', 'ошибка'], acl: ['i-globe', 'доступна всем'], docs: '—', chip: 'индексация не запускалась',
+      idx: 'индексация не запускалась', aclText: 'доступно всем', state: 'ошибка: папка недоступна', upd: 'не обновлялась · точка входа недоступна', path: '/вход/Проекты_2027', desc: '' },
+    arc: { title: 'Архив_2015', status: ['ok', 'готова'], acl: ['i-lock', 'с ограничением'], docs: '1 210 документов', chip: 'векторная · полнотекстовая',
+      idx: 'векторная, полнотекстовая', aclText: 'доступно только указанным (2 пользователя)', state: 'готова · 1 210 документов · 18 940 чанков', upd: '28.11.2026 02:00 · завершено, ошибок нет', path: '/вход/Архив_2015', desc: 'Архив документов за 2015 год' }
+  };
+  var STATUS_ICON = { ok: 'i-check', proc: 'i-refresh', err: 'i-alert' };
+  var USERS = {
+    adm: { name: 'Админова А. А.', role: 'Администратор', key: true }, iva: { name: 'Иванов И. И.', role: 'Пользователь', key: true },
+    pet: { name: 'Петров П. П.', role: 'Пользователь', key: false }, sid: { name: 'Сидорова С. С.', role: 'Пользователь', key: false },
+    bot: { name: 'mcp_bot', role: 'Пользователь', key: true }, svc: { name: 'svc_indexer', role: 'Пользователь', key: true }
+  };
+  var ROLE_NAMES = { anon: '', user: 'Иванов И. И.', admin: 'Админова А. А.' };
+  var REVS = { 1: 'Сроки сдачи отчёта за квартал', 2: 'Какие сроки сдачи квартального отчёта и кто отвечает за их соблюдение?' };
+  var PARTS = { idle: ['ask'], running: ['qhead', 'analysis', 'blocks'], result: ['qhead', 'blocks', 'foot'], snap: ['qhead', 'snap', 'blocks', 'foot'],
+    notfound: ['qhead', 'notfound', 'foot'], nollm: ['qhead', 'nollm', 'foot'], error: ['qhead', 'error'], nosources: ['nosources'] };
+
+  function ic(name, cls){ return '<svg class="' + (cls || 'ic') + '" aria-hidden="true"><use href="#' + name + '"/></svg>'; }
+  function st(kind, text){
+    var lead = kind === 'proc' ? '<span class="spin"></span>' : ic(kind === 'ok' ? 'i-check' : kind === 'err' ? 'i-alert' : 'i-dash');
+    return '<span class="st st--' + kind + '">' + lead + text + '</span>';
+  }
+  function toast(msg){ var t = $('#toast'); t.textContent = msg; t.classList.add('show'); clearTimeout(toastTimer); toastTimer = setTimeout(function(){ t.classList.remove('show'); }, 2800); }
+  function setMockbarHeight(){ root.style.setProperty('--mockbar-h', $('#mockbar').offsetHeight + 'px'); }
+
+  /* ---------- Список, меню, подложка ---------- */
+  function closeList(){ body.classList.remove('list-open'); }
+  function closeMenus(){ $$('.pop').forEach(function(p){ p.hidden = true; }); $$('.dd').forEach(function(d){ d.classList.remove('open'); }); $$('[data-act="dd"]').forEach(function(b){ b.setAttribute('aria-expanded', 'false'); }); }
+  function toggleMenu(id){ var p = document.getElementById(id), was = !p.hidden; closeMenus(); p.hidden = was; }
+
+  /* ---------- Роль ---------- */
+  function applyRole(){
+    body.dataset.role = S.role;
+    $$('.u-name').forEach(function(e){ e.textContent = ROLE_NAMES[S.role] || ''; });
+    $$('.u-role').forEach(function(e){ e.textContent = S.role === 'admin' ? 'Администратор' : 'Пользователь'; });
+    $('#dd-all-n').textContent = S.role === 'anon' ? '(1)' : '(3)';
+    if (S.role !== 'admin' && ADMIN_VIEWS.indexOf(S.view) >= 0) S.view = 'search';
+    applyState();
+  }
+
+  /* ---------- Состояние сервера (4.2) ---------- */
+  function applyState(){
+    body.dataset.state = S.state;
+    var banner = $('#banner'), bt = $('#banner-text'), bb = $('#banner-btn');
+    var showBanner = S.role === 'admin' && (S.state === 'setup' || S.state === 'limited');
+    banner.hidden = !showBanner;
+    if (showBanner) {
+      if (S.state === 'setup') { bt.textContent = 'Требуется настройка: поиск недоступен, пока не закрыты обязательные шаги чек-листа.'; bb.textContent = 'Перейти к настройке'; }
+      else { bt.textContent = 'Ограниченный режим: LLM недоступна — поиск без разбиения на подвопросы; очередь и воркеры недоступны — обновление баз приостановлено.'; bb.textContent = 'Настройки'; }
+    }
+    $('#checklist').hidden = S.state !== 'setup';
+    $$('.rail button[data-view]').forEach(function(b){ b.disabled = S.state === 'setup' && ['kbs', 'users', 'monitoring'].indexOf(b.dataset.view) >= 0; });
+    var limited = S.state === 'limited';
+    $('#mon-queue').innerHTML = limited ? st('err', 'недоступна') : st('ok', 'OK');
+    $('#mon-queue-n').textContent = limited ? 'воркеры остановлены' : 'в очереди 2 · в работе 1';
+    $('#tile-queue').textContent = limited ? '—' : '2';
+    $('#tile-queue-n').textContent = limited ? 'воркеры остановлены' : 'в работе 1 · ошибок за сутки 0';
+    $('#mon-llm').innerHTML = limited ? st('err', 'недоступна') : st('ok', 'OK');
+    $('#mon-llm-t').textContent = limited ? '—' : '1,8 с';
+    $('#mon-llm-n').textContent = limited ? 'разбиение вопроса отключено' : 'разбиение вопроса включено';
+    if (S.state === 'down') setView('down', true);
+    else if (S.state === 'setup' && S.role !== 'admin') setView('setup-page', true);
+    else if (S.state === 'setup') setView(['search', 'down', 'setup-page'].indexOf(S.view) >= 0 ? 'settings' : S.view, true);
+    else if (S.view === 'down' || S.view === 'setup-page') setView('search', true);
+    else setView(S.view, true);
+    updateMockbar();
+  }
+
+  /* ---------- Несохранённые изменения ---------- */
+  function refreshDirty(){
+    $$('.card').forEach(function(c){
+      var on = c.classList.contains('dirty');
+      $$('.dirty-flag', c).forEach(function(f){ f.classList.toggle('on', on); });
+      $$('[data-act="save"]', c).forEach(function(b){ b.disabled = !on; });
+    });
+    $('#set-save').hidden = !$('.set-wrap').classList.contains('dirty');
+  }
+  function isDirty(){ return !!$('.card.dirty, .set-wrap.dirty'); }
+  function discardDirty(){ $$('.card.dirty').forEach(function(c){ c.classList.remove('dirty'); }); $('.set-wrap').classList.remove('dirty'); refreshDirty(); }
+
+  /* ---------- Экраны ---------- */
+  function setView(v, force){
+    if (ADMIN_VIEWS.indexOf(v) >= 0 && S.role !== 'admin') v = 'search';
+    if (ADMIN_VIEWS.indexOf(v) >= 0 && S.state === 'setup') v = 'settings';
+    if (!force && isDirty() && v !== S.view) {
+      confirmDlg('Несохранённые изменения', 'На текущем экране есть несохранённые изменения. Уйти без сохранения?', 'Уйти', function(){ discardDirty(); setView(v, true); });
+      return;
+    }
+    S.view = v; body.dataset.view = v;
+    $$('.rail button[data-view]').forEach(function(b){ b.setAttribute('aria-current', b.dataset.view === v ? 'page' : 'false'); });
+    closeList(); closeMenus();
+    updateMockbar();
+  }
+
+  /* ---------- Поиск (5.x) ---------- */
+  function setSearch(mode){
+    timers.forEach(clearTimeout); timers = [];
+    S.search = mode; body.dataset.search = mode;
+    body.classList.toggle('snap-stale', mode === 'snap');
+    var show = PARTS[mode] || PARTS.idle;
+    $$('[data-part]').forEach(function(el){ el.hidden = show.indexOf(el.dataset.part) < 0; });
+    $$('[data-part="blocks"] .block').forEach(function(b){ b.classList.remove('pending', 'editing', 'expanded'); });
+    $$('.more').forEach(function(m){ m.setAttribute('aria-expanded', 'false'); m.innerHTML = 'ещё 7' + ic('i-chev-d', 'ic ic-s'); });
+    $('#diag').hidden = true; $('[data-act="diag"]').setAttribute('aria-pressed', 'false');
+    if (mode === 'running') run();
+    updateMockbar();
+  }
+  function run(){
+    var blocks = $$('[data-part="blocks"] .block');
+    $('[data-part="blocks"]').hidden = true;
+    timers.push(setTimeout(function(){ $('[data-part="analysis"]').hidden = true; $('[data-part="blocks"]').hidden = false; blocks.forEach(function(b){ b.classList.add('pending'); }); }, 900));
+    blocks.forEach(function(b, i){ timers.push(setTimeout(function(){ b.classList.remove('pending'); }, 1500 + i * 700)); });
+    timers.push(setTimeout(function(){ setSearch('result'); }, 1500 + blocks.length * 700 + 150));
+  }
+  function setRev(n){
+    rev = Math.max(1, Math.min(2, n));
+    $('#q-title').textContent = REVS[rev]; $('#rev-label').textContent = rev + ' из 2';
+    $('[data-act="rev-prev"]').disabled = rev <= 1; $('[data-act="rev-next"]').disabled = rev >= 2;
+  }
+  function openHistory(el){
+    $$('.hitem').forEach(function(h){ h.removeAttribute('aria-current'); }); el.setAttribute('aria-current', 'true');
+    REVS[2] = el.dataset.q; $('#q-title').textContent = REVS[2];
+    $('#q-bases').textContent = 'Искали в базах: ' + el.dataset.bases;
+    $('#q-time').textContent = el.dataset.time;
+    $('.q-head .rev').hidden = !el.dataset.rev;
+    setView('search', true);
+    setSearch(el.dataset.stale ? 'snap' : 'result');
+    if (el.dataset.stale) $('#snap-time').textContent = el.dataset.time;
+    closeList();
+  }
+  function ddLabel(){
+    var dd = $('#dd-bases'), m = $('input[name="basemode"]:checked', dd);
+    var cbs = $$('.base-cb:checked', dd).map(function(c){ return c.value; });
+    var text = 'Базы: подобрать автоматически';
+    if (m && m.value === 'all') text = 'Базы: все доступные ' + $('#dd-all-n').textContent;
+    else if (cbs.length) text = 'Базы: ' + (cbs.length <= 2 ? cbs.join(', ') : cbs.length + ' выбраны');
+    $('#dd-label').textContent = text;
+    $('#q-mode').textContent = cbs.length ? 'базы выбраны вручную' : (m && m.value === 'all' ? 'все доступные базы' : 'подбор баз автоматически');
+  }
+
+  /* ---------- Кабинеты ---------- */
+  function selectTab(tabsEl, name){
+    $$('[data-tab]', tabsEl).forEach(function(b){ b.setAttribute('aria-selected', b.dataset.tab === name ? 'true' : 'false'); });
+    $$('[data-pane]', tabsEl.parentNode).forEach(function(p){ p.classList.toggle('is-cur', p.dataset.pane === name); });
+  }
+  function markCurrent(listSel, attr, val){ $$(listSel + ' .kitem').forEach(function(k){ if (k.dataset[attr] === val) k.setAttribute('aria-current', 'true'); else k.removeAttribute('aria-current'); }); }
+  function openKb(id){
+    var d = KBS[id]; if (!d) return; kbCur = id;
+    body.dataset.kb = 'card'; markCurrent('.list-kbs', 'kbId', id);
+    $('#kb-title').textContent = d.title; $('#kb-main-title').textContent = d.title;
+    $('#kb-status').innerHTML = ic(STATUS_ICON[d.status[0]]) + d.status[1]; $('#kb-status').className = 'st st--' + d.status[0];
+    $('#kb-acl-icon').innerHTML = ic(d.acl[0]) + '<span>' + d.acl[1] + '</span>';
+    $('#kb-docs').textContent = d.docs; $('#kb-idx-chip').textContent = d.chip;
+    $('#kb-main-idx').textContent = d.idx; $('#kb-main-acl').textContent = d.aclText; $('#kb-main-state').textContent = d.state;
+    $('#kb-upd-when').textContent = d.upd; $('#kb-desc').value = d.desc; $('#kb-path').textContent = d.path;
+    selectTab($('[data-kb-view="card"] .tabs'), 'kb-main');
+    var card = $('[data-kb-view="card"]'); card.classList.remove('dirty'); refreshDirty();
+  }
+  function openUser(id){
+    var d = USERS[id]; if (!d) return; userCur = id;
+    body.dataset.user = 'card'; markCurrent('.list-users', 'userId', id);
+    var card = $('[data-user-view="card"]');
+    $$('.u-name', card).forEach(function(e){ e.textContent = d.name; });
+    $('.u-role-label', card).textContent = d.role.toLowerCase();
+    var roles = $$('input[name="urole"]', card); roles[0].checked = d.role !== 'Администратор'; roles[1].checked = d.role === 'Администратор';
+    var key = $('#api-key'); key.type = 'password'; key.value = d.key ? 'lib_4f8a2c9e7b1d4a60' : 'не создан';
+    var show = $('[data-act="api-show"]', card); show.setAttribute('aria-pressed', 'false'); show.innerHTML = ic('i-eye', 'ic ic-s') + 'Показать';
+    $('#user-key-state').innerHTML = ic('i-key') + (d.key ? 'ключ API создан' : 'ключа нет');
+    card.classList.remove('dirty'); refreshDirty();
+  }
+  function selectSet(name){
+    setCur = name; body.dataset.set = name;
+    $$('.set-nav button').forEach(function(b){ b.setAttribute('aria-current', b.dataset.set === name ? 'true' : 'false'); });
+    $$('.set-sec').forEach(function(s){ s.classList.toggle('is-cur', s.dataset.sec === name); });
+    $('.set-body').scrollTop = 0;
+  }
+  function selectMon(name){
+    monCur = name; body.dataset.mon = name;
+    $$('.subtabs button').forEach(function(b){ b.setAttribute('aria-pressed', b.dataset.mon === name ? 'true' : 'false'); });
+    $$('[data-monpane]').forEach(function(p){ p.hidden = p.dataset.monpane !== name; });
+  }
+  function refreshChecklist(){
+    var req = ['c1', 'c2', 'c3'].filter(function(id){ return document.getElementById(id).checked; }).length;
+    $$('#checklist .chk').forEach(function(c){ c.classList.toggle('done', $('input', c).checked); });
+    $('#chk-progress').textContent = 'обязательные шаги: ' + req + ' из 3' + (req < 3 ? ' — «Завершить настройку» недоступна' : '');
+    $('#btn-finish').disabled = req < 3;
+  }
+  function confirmDlg(title, text, okLabel, onOk){
+    $('#confirm-title').textContent = title; $('#confirm-text').textContent = text; $('#confirm-ok').textContent = okLabel;
+    confirmCb = onOk; $('#dlg-confirm').showModal();
+  }
+  function openViewer(el){
+    $('#viewer-title').textContent = el.dataset.doc || 'Документ';
+    $('#viewer-crumb').textContent = el.dataset.crumb || '';
+    body.classList.add('viewer-open'); $('#viewer-doc').scrollTop = 0;
+  }
+  function closeViewer(){ body.classList.remove('viewer-open', 'viewer-max'); }
+
+  /* ---------- Диалоги ---------- */
+  function openDialog(id){ closeMenus(); document.getElementById(id).showModal(); }
+  $('#login-form').addEventListener('close', function(){
+    var f = $('#login-form'); if ($('#dlg-login').returnValue !== 'ok') return;
+    var name = (f.elements.username.value || '').trim().toLowerCase();
+    S.role = (S.state === 'setup' || name === 'admin') ? 'admin' : 'user';
+    applyRole(); if (S.state === 'setup') selectSet('models');
+    toast(S.role === 'admin' ? 'Вы вошли как администратор' : 'Вы вошли как Иванов И. И.');
+  });
+  $('#pw-form').addEventListener('close', function(){ if ($('#pw-form').returnValue === 'ok') toast('Пароль изменён'); });
+
+  /* ---------- Палитра (служебный экран) ---------- */
+  var SCALE = [['g0', '#ffffff'], ['g1', '#f5f5f5'], ['g2', '#ebebeb'], ['g3', '#b4b4b4'], ['g4', '#a3a3a3'], ['g5', '#757575'], ['g6', '#595959'], ['g7', '#454545'], ['g8', '#1c1c1c'], ['g9', '#121212']];
+  var TOKENS = [
+    ['bg-app', 'Фон оболочки: шапка, рельса, панель списка'], ['bg-surface', 'Рабочая область, карточки, поля ввода'], ['bg-mark', 'Подсветка совпадений, метка «суммаризация»'],
+    ['border', 'Разделители и границы карточек'], ['border-control', 'Границы полей и вторичных кнопок — норма 3:1'], ['fg-disabled', 'Отключённый текст'],
+    ['fg-placeholder', 'Заполнитель поля'], ['fg-secondary', 'Вторичный текст: подписи, время, хлебные крошки'], ['fg-primary', 'Основной текст'],
+    ['btn-bg', 'Фон основной кнопки'], ['btn-fg', 'Текст основной кнопки']
+  ];
+  function lum(h){ var rgb = [1, 3, 5].map(function(i){ var c = parseInt(h.substr(i, 2), 16) / 255; return c <= 0.03928 ? c / 12.92 : Math.pow((c + 0.055) / 1.055, 2.4); }); return 0.2126 * rgb[0] + 0.7152 * rgb[1] + 0.0722 * rgb[2]; }
+  function ratio(a, b){ var x = lum(a), y = lum(b); return (Math.max(x, y) + 0.05) / (Math.min(x, y) + 0.05); }
+  function tok(name){ return getComputedStyle(root).getPropertyValue('--' + name).trim(); }
+  function renderPalette(){
+    var sc = $('#pal-scale'); if (!sc) return;
+    sc.innerHTML = SCALE.map(function(s){ var dark = lum(s[1]) < 0.3; return '<div class="pal-sw" style="background:' + s[1] + ';color:' + (dark ? '#ffffff' : '#1c1c1c') + ';border-color:' + (dark ? '#595959' : '#b4b4b4') + '"><b>' + s[0] + '</b><span>' + s[1] + '</span></div>'; }).join('');
+    var surface = tok('bg-surface'), rows = '';
+    TOKENS.forEach(function(t){
+      var name = t[0], v = tok(name), text = /^fg-|^btn-fg/.test(name), r, normTxt;
+      if (name === 'btn-fg') { r = ratio(v, tok('btn-bg')); normTxt = 'норма 4,5'; }
+      else if (text) { r = ratio(v, surface); normTxt = 'норма 4,5'; }
+      else if (name === 'border-control') { r = ratio(v, surface); normTxt = 'норма 3 (нетекстовый контраст)'; }
+      else if (name === 'border') { r = ratio(v, surface); normTxt = 'декоративная граница — норма не применяется'; }
+      else { r = ratio(tok('fg-primary'), v); normTxt = 'норма 4,5'; }
+      var okMark = (name === 'border') ? '' : (r >= (name === 'border-control' ? 3 : 4.5) ? ' · OK' : ' · нарушение');
+      var ex = text
+        ? '<span style="display:inline-flex;align-items:center;min-width:96px;min-height:28px;padding:0 8px;border-radius:4px;border:1px solid ' + tok('border-control') + ';color:' + v + '">Ая 09</span>'
+        : '<span style="display:inline-flex;align-items:center;justify-content:center;min-width:96px;min-height:28px;padding:0 8px;border-radius:4px;border:1px solid #b4b4b4;background:' + v + ';color:' + tok('btn-fg') + ';font-size:.78rem">' + (name === 'btn-bg' ? 'Кнопка' : '') + '</span>';
+      rows += '<tr><td class="mono-ro">' + name + '</td><td class="mono-ro">' + v + '</td><td>' + ex + '</td><td class="num" style="text-align:left">' + r.toFixed(2).replace('.', ',') + ':1<span class="muted small" style="display:block">(' + normTxt + okMark + ')</span></td><td>' + t[1] + '</td></tr>';
+    });
+    $('#pal-tokens tbody').innerHTML = rows;
+  }
+  function setTheme(t){ S.theme = t; root.dataset.theme = t; $$('input[name="ptheme"]').forEach(function(r){ r.checked = r.value === t; }); renderPalette(); }
+
+  /* ---------- Панель макета ---------- */
+  function updateMockbar(){
+    $$('.mseg button').forEach(function(b){ b.setAttribute('aria-pressed', S[b.dataset.k] === b.dataset.v ? 'true' : 'false'); });
+    var vs = $('[data-mock="view"]'); vs.value = S.view;
+    $$('option', vs).forEach(function(o){ o.disabled = (ADMIN_VIEWS.indexOf(o.value) >= 0 && S.role !== 'admin') || (o.value === 'setup-page' && S.role === 'admin'); });
+    $('[data-mock="search"]').value = S.search;
+    $('#mock-search-group').hidden = S.view !== 'search';
+    setMockbarHeight();
+  }
+  $('[data-mock="view"]').addEventListener('change', function(e){
+    var v = e.target.value;
+    if (v === 'setup-page') { S.state = 'setup'; if (S.role === 'admin') S.role = 'user'; applyRole(); return; }
+    if (v === 'down') { S.state = 'down'; applyState(); return; }
+    setView(v, true);
+  });
+  $('[data-mock="search"]').addEventListener('change', function(e){ setSearch(e.target.value); });
+
+  /* ---------- Общие обработчики ---------- */
+  document.addEventListener('click', function(e){
+    var tb = e.target.closest('[data-tab]');
+    if (tb) { selectTab(tb.parentNode, tb.dataset.tab); return; }
+    var el = e.target.closest('[data-act]');
+    if (!el) { if (!e.target.closest('.dd, .pop, [data-act="menu"]')) closeMenus(); return; }
+    var act = el.dataset.act, block;
+    switch (act) {
+      case 'view': setView(el.dataset.view); break;
+      case 'list-toggle': if (window.innerWidth >= 1280) { body.classList.toggle('list-collapsed'); } else { body.classList.toggle('list-open'); } break;
+      case 'list-close': closeList(); break;
+      case 'menu': toggleMenu(el.dataset.menu); break;
+      case 'dd': { var dd = $('#dd-bases'); dd.classList.toggle('open'); el.setAttribute('aria-expanded', dd.classList.contains('open') ? 'true' : 'false'); break; }
+      case 'dd-open': closeMenus(); $('#dd-bases').classList.add('open'); $('[data-act="dd"]').setAttribute('aria-expanded', 'true'); window.scrollTo(0, 0); break;
+      case 'dd-close': closeMenus(); break;
+      case 'dd-apply': closeMenus(); toast('Выбор баз применён'); break;
+      case 'ask': {
+        var ta = $('#q-ta'); if (!ta.value.trim()) ta.value = $('#q-title').textContent;
+        REVS[2] = ta.value.trim(); $('.q-head .rev').hidden = false; setRev(2); $('#q-time').textContent = '01.12.2026 14:31';
+        setSearch('running'); window.scrollTo(0, 0); break;
+      }
+      case 'stop': setSearch('result'); break;
+      case 'q-edit': { var q = $('#q-ta'); setSearch('idle'); q.value = $('#q-title').textContent; q.dispatchEvent(new Event('input')); q.focus(); break; }
+      case 'rev-prev': setRev(rev - 1); break;
+      case 'rev-next': setRev(rev + 1); break;
+      case 'new-question': setView('search', true); var t2 = $('#q-ta'); setSearch('idle'); t2.value = ''; $('#q-counter').textContent = '0 / 2000'; t2.focus(); break;
+      case 'history': openHistory(el); break;
+      case 'blk-edit': block = el.closest('.block'); block.classList.add('editing'); var inp = $('.b-edit .input', block); if (inp) inp.focus(); break;
+      case 'blk-cancel': el.closest('.block').classList.remove('editing'); break;
+      case 'blk-send': block = el.closest('.block'); block.classList.remove('editing'); block.classList.add('pending'); setTimeout(function(){ block.classList.remove('pending'); }, 1300); toast('Подвопрос отправлен; результат заменён'); break;
+      case 'more': block = el.closest('.block'); var on = block.classList.toggle('expanded'); el.setAttribute('aria-expanded', on ? 'true' : 'false'); el.innerHTML = (on ? 'свернуть' : 'ещё 7') + ic('i-chev-d', 'ic ic-s'); break;
+      case 'diag': { var d = $('#diag'); d.hidden = !d.hidden; el.setAttribute('aria-pressed', d.hidden ? 'false' : 'true'); break; }
+      case 'viewer': openViewer(el); break;
+      case 'viewer-close': closeViewer(); break;
+      case 'viewer-max': { var m = body.classList.toggle('viewer-max'); el.setAttribute('aria-pressed', m ? 'true' : 'false'); break; }
+      case 'toc': { var toc = $('#toc'); toc.hidden = !toc.hidden; el.setAttribute('aria-pressed', toc.hidden ? 'false' : 'true'); break; }
+      case 'toast': toast(el.dataset.msg || 'В макете не реализовано'); break;
+      case 'login': openDialog('dlg-login'); break;
+      case 'logout': S.role = 'anon'; closeMenus(); applyRole(); setSearch('idle'); toast('Вы вышли'); break;
+      case 'profile': setTheme(S.theme); openDialog('dlg-profile'); break;
+      case 'password': openDialog('dlg-password'); break;
+      case 'dlg-close': document.getElementById(el.dataset.dlg).close(); break;
+      case 'tab': selectTab(el.parentNode, el.dataset.tab); break;
+      case 'kb': openKb(el.dataset.kbId); break;
+      case 'kb-new': body.dataset.kb = 'new'; break;
+      case 'kb-cancel': body.dataset.kb = 'card'; break;
+      case 'kb-create': openKb('prj'); toast('База знаний создана и поставлена в очередь на первичную обработку'); break;
+      case 'kb-update': $('#kb-upd-when').textContent = 'обновление запущено · ' + '01.12.2026 14:32'; toast('Проверка папки запущена: изменённые файлы поставлены в очередь'); break;
+      case 'reindex': confirmDlg('Переиндексировать базу?', 'База «' + $('#kb-title').textContent + '» будет переиндексирована: существующие индексы заменяются, поиск по базе временно недоступен. Продолжить?', 'Переиндексировать', function(){ toast('Переиндексация поставлена в очередь'); }); break;
+      case 'confirm-delete': confirmDlg('Удалить без возможности восстановления?', 'Действие необратимо и будет записано в журнал аудита. ' + (el.closest('[data-user-view]') ? 'Удаляется пользователь «' + $('#user-title').textContent + '», его ключи API отзываются.' : 'Удаляется база «' + $('#kb-title').textContent + '» вместе с индексами и результатами обработки.'), 'Удалить', function(){ toast(el.dataset.msg); }); break;
+      case 'save': toast(el.dataset.msg); block = el.closest('.card'); if (block) { block.classList.remove('dirty'); } refreshDirty(); break;
+      case 'set-save': toast('Настройки сохранены; изменение записано в журнал аудита'); discardDirty(); break;
+      case 'set-cancel': discardDirty(); toast('Изменения отменены'); break;
+      case 'set': selectSet(el.dataset.set); break;
+      case 'mon': selectMon(el.dataset.mon); break;
+      case 'mon-refresh': toast('Состояние компонентов обновлено'); break;
+      case 'user': openUser(el.dataset.userId); break;
+      case 'user-new': body.dataset.user = 'new'; break;
+      case 'user-cancel': body.dataset.user = 'card'; break;
+      case 'user-create': openUser('pet'); toast('Пользователь создан'); break;
+      case 'api-show': { var k = $('#api-key'); var showText = k.type === 'password'; if (k.value === 'не создан') { toast('Ключа нет — создайте его кнопкой «Пересоздать»'); break; } k.type = showText ? 'text' : 'password'; el.setAttribute('aria-pressed', showText ? 'true' : 'false'); el.innerHTML = ic('i-eye', 'ic ic-s') + (showText ? 'Скрыть' : 'Показать'); break; }
+      case 'api-copy': toast('Ключ скопирован (в макете ключ фиктивный)'); break;
+      case 'api-create': toast('Ключ API пересоздан: прежний ключ отозван, запись в журнале аудита'); break;
+      case 'check': {
+        var line = el.nextElementSibling; while (line && !line.classList.contains('res-line')) line = line.nextElementSibling;
+        if (line) { line.innerHTML = st('ok', 'OK') + '<span>' + (el.dataset.msg || '') + '</span>'; line.classList.add('show'); }
+        if (el.dataset.chk) { var cb = document.getElementById(el.dataset.chk); if (cb && !cb.checked) { cb.checked = true; refreshChecklist(); } }
+        break;
+      }
+      case 'finish-setup': {
+        var all = $$('#checklist input').every(function(i){ return i.checked; });
+        S.state = all ? 'ready' : 'limited'; applyState(); setView('search', true); setSearch('idle');
+        toast(all ? 'Настройка завершена: сервер готов.' : 'Настройка завершена: необязательные шаги остались в баннере ограниченного режима.');
+        break;
+      }
+      case 'mock': S[el.dataset.k] = el.dataset.v; if (el.dataset.k === 'theme') setTheme(el.dataset.v); else if (el.dataset.k === 'role') applyRole(); else applyState(); break;
+      case 'mock-toggle': { var mb = $('#mockbar'); mb.classList.toggle('expanded'); el.setAttribute('aria-expanded', mb.classList.contains('expanded') ? 'true' : 'false'); setMockbarHeight(); break; }
+      case 'mock-reset': S.role = DEFAULTS.role; S.state = DEFAULTS.state; S.view = DEFAULTS.view; setTheme(DEFAULTS.theme); applyRole(); setView('search', true); setSearch(DEFAULTS.search); toast('Макет сброшен к исходному состоянию'); break;
+      case 'mock-state-ready': S.state = 'ready'; applyState(); break;
+    }
+  });
+
+  function syncSources(){
+    var emb = document.querySelector('input[name="emb-src"]:checked'), llm = document.querySelector('input[name="llm-src"]:checked');
+    $$('[data-emb-local]').forEach(function(f){ f.hidden = !emb || emb.value !== 'local'; });
+    $$('[data-emb-load]').forEach(function(f){ f.hidden = !emb || emb.value !== 'local'; });
+    $$('[data-emb-api]').forEach(function(f){ f.hidden = !emb || emb.value !== 'api'; });
+    var lL = llm && llm.value === 'local', lA = llm && llm.value === 'api';
+    $$('[data-llm-local]').forEach(function(f){ f.hidden = !lL; });
+    $$('[data-llm-api]').forEach(function(f){ f.hidden = !lA; });
+    $$('[data-llm-load]').forEach(function(f){ f.hidden = !lL; });
+  }
+  syncSources();
+  document.addEventListener('change', function(e){
+    if (e.target.name === 'emb-src' || e.target.name === 'llm-src') syncSources();
+    var t = e.target;
+    if (t.name === 'basemode' || t.classList.contains('base-cb')) {
+      if (t.name === 'basemode') $$('.base-cb').forEach(function(c){ c.checked = false; });
+      else $$('input[name="basemode"]').forEach(function(r){ r.checked = false; });
+      ddLabel();
+    }
+    if (t.dataset.chk !== undefined) refreshChecklist();
+    if (t.name === 'ptheme') setTheme(t.value);
+    if (t.id === 'prof-lang') toast('В макете перевода нет: изменение языка покажет уведомление');
+    var card = t.closest('.card, .set-wrap');
+    if (card) { card.classList.add('dirty'); refreshDirty(); }
+  });
+  document.addEventListener('input', function(e){
+    var t = e.target;
+    if (t.id === 'q-ta') { $('#q-counter').textContent = t.value.length + ' / 2000'; return; }
+    var card = t.closest('.card, .set-wrap');
+    if (card) { card.classList.add('dirty'); refreshDirty(); }
+  });
+  document.addEventListener('keydown', function(e){
+    if ((e.ctrlKey || e.metaKey) && e.key === 'Enter' && document.activeElement && document.activeElement.id === 'q-ta') {
+      e.preventDefault(); var b = $('#btn-ask'); if (b) b.click(); return;
+    }
+    if (e.key !== 'Escape') return;
+    if (body.classList.contains('viewer-open')) closeViewer(); else { closeList(); closeMenus(); }
+  });
+  window.addEventListener('resize', function(){ setMockbarHeight(); if (window.innerWidth >= 1280) closeList(); });
+
+  /* ---------- Старт ---------- */
+  $$('[data-sec="models"] [data-act="check"]')[0].dataset.chk = 'c2';
+  $$('[data-sec="search"] [data-act="check"]').forEach(function(b){ b.dataset.chk = 'c3'; });
+  $('#confirm-ok').addEventListener('click', function(){ $('#dlg-confirm').close(); var cb = confirmCb; confirmCb = null; if (cb) cb(); });
+  openKb('std'); openUser('iva'); selectSet('models'); selectMon('state'); setRev(2); refreshChecklist(); ddLabel();
+  applyRole(); setTheme(S.theme); setSearch(S.search);
+  $('#mockbar').classList.toggle('expanded', window.innerWidth >= 768);
+  $('[data-act="mock-toggle"]').setAttribute('aria-expanded', window.innerWidth >= 768 ? 'true' : 'false');
+  setMockbarHeight();
+})();
+</script>
+
+</body>
+</html>

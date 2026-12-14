@@ -1,0 +1,2990 @@
+openapi: 3.1.0
+info:
+  title: Библиотекарь — REST API
+  version: 1.2.1
+  summary: API веб-интерфейса и программных клиентов системы поиска по базам знаний
+  description: "Machine-readable схема всех REST-маршрутов по документу «Библиотекарь - С-2. REST API» (v1.0):\nтаблицы 3–5 реестра маршрутов, модель ошибок раздела 5, SSE-события таблицы 6.\n\nСоответствие требованиям: FR-53 (покрытие 100% маршрутов), FR-55 (SSE хода поиска),\nFR-18 (SSE прогресса загрузки БЗ), FR-65 (анонимный контекст).\n\nMCP-транспорт /mcp (С-4) описан отдельной заглушкой ниже\
+    \ для полноты реестра\nмаршрутов сервера, но НЕ входит в приёмку С-2 №1 (100% REST-маршрутов таблиц 3–5):\nконтракт MCP (инструменты, протокол) определяет С-4, а не эта схема.\n\nCSRF (С-2, С-3): изменяющие запросы из браузера несут заголовок X-CSRF-Token.\nТокен выдаётся телом ответа POST /api/auth/login (csrf_token), POST /api/auth/setup\nи GET /api/me (для восстановления после перезагрузки страницы);\
+    \ срок действия —\nсрок сессии; запросы по ключу Bearer токена CSRF не требуют. Double-submit cookie\nне используется (С-2 §8).\n\nАутентификация (С-2, таблица 7):\n- браузер — cookie-сессия `librarian_session` (HttpOnly, SameSite=Lax); изменяющие запросы — с CSRF-заголовком `X-CSRF-Token`;\n- программные клиенты — `Authorization: Bearer <ключ API>` (префикс lbk-);\n- анонимный контекст — отсутствие\
+    \ обоих: те же маршруты `/api/kbs`, `/api/search`, `/api/documents/*`\n  в пределах баз «Доступно всем» (security.allow_anonymous_search);\n- MCP-транспорт `/mcp` — вне этой схемы (модуль С-4).\n\nВерсионирование: пути без сегмента версии (Q-28); несовместимые изменения — /api/v2 с переходным периодом.\nВнутренние контракты (блок ответа, задание, событие аудита и др.) — пакет схем `schemas/`,\n\
+    здесь — только их REST-проекции.\n"
+  contact:
+    name: Проект «Библиотекарь»
+servers:
+- url: /
+  description: Относительный корень (за обратным прокси, Q-10)
+security:
+- sessionCookie: []
+- bearerKey: []
+- {}
+tags:
+- name: Аутентификация и профиль
+- name: Поиск
+- name: История поисков
+- name: Документы
+- name: 'Администрирование: базы знаний'
+- name: 'Администрирование: пользователи и ключи'
+- name: 'Администрирование: настройки'
+- name: 'Администрирование: аудит и ошибки'
+- name: Система
+paths:
+  /api/auth/login:
+    post:
+      tags:
+      - Аутентификация и профиль
+      operationId: login
+      summary: Вход, создание сессии
+      description: С-3. Срок сессии — security.session_hours (12 ч); remember=true — security.remember_days (30 дней). 5 неудач — блок на security.login_block_minutes.
+      security:
+      - {}
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/LoginRequest'
+      responses:
+        '200':
+          description: Сессия создана
+          headers:
+            Set-Cookie:
+              description: librarian_session=…; HttpOnly; SameSite=Lax
+              schema:
+                type: string
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/MeResponse'
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '429':
+          $ref: '#/components/responses/RateLimited'
+        '422':
+          $ref: '#/components/responses/ValidationError'
+        '500':
+          $ref: '#/components/responses/InternalError'
+  /api/auth/logout:
+    post:
+      tags:
+      - Аутентификация и профиль
+      operationId: logout
+      summary: Выход, закрытие сессии
+      security:
+      - sessionCookie: []
+      responses:
+        '200':
+          description: Сессия закрыта
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '500':
+          $ref: '#/components/responses/InternalError'
+        '429':
+          $ref: '#/components/responses/RateLimited'
+  /api/auth/setup:
+    post:
+      tags:
+      - Аутентификация и профиль
+      operationId: setup
+      summary: Первичная настройка — создание первого администратора по одноразовому токену
+      description: FR-66, С-3. Только при отсутствии пользователей; повторный вызов — 404. Токен — LIBRARIAN_SETUP_TOKEN.
+      security:
+      - {}
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/SetupRequest'
+      responses:
+        '200':
+          description: Администратор создан
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/MeResponse'
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '409':
+          $ref: '#/components/responses/Conflict'
+        '422':
+          $ref: '#/components/responses/ValidationError'
+        '500':
+          $ref: '#/components/responses/InternalError'
+        '429':
+          $ref: '#/components/responses/RateLimited'
+  /api/me:
+    get:
+      tags:
+      - Аутентификация и профиль
+      operationId: getMe
+      summary: Профиль текущего контекста
+      description: Без входа — признак анонимного контекста. Тема и язык — из настроек UI.
+      responses:
+        '200':
+          description: Профиль или анонимный контекст
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/MeResponse'
+        '500':
+          $ref: '#/components/responses/InternalError'
+  /api/me/password:
+    post:
+      tags:
+      - Аутентификация и профиль
+      operationId: changeMyPassword
+      summary: Смена собственного пароля
+      description: FR-64. Пароль ≥ security.password_min_length (8).
+      security:
+      - sessionCookie: []
+      - bearerKey: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/PasswordChangeRequest'
+      responses:
+        '200':
+          description: Пароль изменён
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '422':
+          $ref: '#/components/responses/ValidationError'
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '500':
+          $ref: '#/components/responses/InternalError'
+        '429':
+          $ref: '#/components/responses/RateLimited'
+  /api/me/key:
+    post:
+      tags:
+      - Аутентификация и профиль
+      operationId: rotateMyKey
+      summary: Перевыпуск своего ключа API
+      description: FR-61. Один активный ключ; перевыпуск заменяет предыдущий.
+      security:
+      - sessionCookie: []
+      - bearerKey: []
+      responses:
+        '200':
+          description: Ключ создан
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ApiKeyInfo'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '500':
+          $ref: '#/components/responses/InternalError'
+        '429':
+          $ref: '#/components/responses/RateLimited'
+  /api/me/key/reveal:
+    post:
+      tags:
+      - Аутентификация и профиль
+      operationId: revealMyKey
+      summary: Показ своего ключа с подтверждением паролем
+      description: С-3, 7.3. Показ фиксируется в аудите (key_show).
+      security:
+      - sessionCookie: []
+      - bearerKey: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required:
+              - password
+              properties:
+                password:
+                  type: string
+                  format: password
+      responses:
+        '200':
+          description: Значение ключа
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ApiKeyReveal'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '500':
+          $ref: '#/components/responses/InternalError'
+        '429':
+          $ref: '#/components/responses/RateLimited'
+  /api/kbs:
+    get:
+      tags:
+      - Документы
+      operationId: listKbs
+      summary: Список доступных баз знаний
+      description: Анониму — только «Доступно всем» (FR-65). Полную статистику и управление — /api/admin/kbs.
+      responses:
+        '200':
+          description: Список баз с описаниями и статусами
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: '#/components/schemas/KbSummary'
+        '500':
+          $ref: '#/components/responses/InternalError'
+  /api/search:
+    post:
+      tags:
+      - Поиск
+      operationId: createSearch
+      summary: Создание поискового запроса
+      description: 'FR-31, FR-32, D-06. Три режима выбора баз: AUTO (подбор по описаниям), ALL, EXPLICIT.
+
+        По умолчанию ответ — идентификатор запроса + SSE-поток `/api/search/{id}/events` (FR-55);
+
+        `stream=false` — синхронный ответ полным составом блоков без заведения потока.
+
+        При декомпозиции время ожидания LLM задаёт администратор. При недоступности LLM поиск выполняется по исходному вопросу.
+
+        При превышении допустимого размера тела запроса возвращается 413. EXPLICIT с недоступной базой — 403.
+
+        Анонимный поиск — только по общедоступным базам; следы вопроса в БД не остаются (FR-65).
+
+        '
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/SearchRequest'
+      responses:
+        '200':
+          description: Идентификатор запроса (stream) или полный ответ (stream=false)
+          content:
+            application/json:
+              schema:
+                oneOf:
+                - $ref: '#/components/schemas/SearchAccepted'
+                - $ref: '#/components/schemas/AnswerBlockDocument'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '413':
+          $ref: '#/components/responses/PayloadTooLarge'
+        '422':
+          $ref: '#/components/responses/ValidationError'
+        '503':
+          $ref: '#/components/responses/Unavailable'
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '500':
+          $ref: '#/components/responses/InternalError'
+        '429':
+          $ref: '#/components/responses/RateLimited'
+  /api/search/{id}/events:
+    get:
+      tags:
+      - Поиск
+      operationId: searchEvents
+      summary: 'SSE: ход поиска (FR-55)'
+      description: 'События (таблица 6 С-2, поставщик С-10): `search.accepted` (идентификатор, режим баз) →
+
+        `search.framework` (каркас: подвопросы и уточнения) → `search.block` (готовый блок: статус, находки,
+
+        по мере готовности) → `search.done` (использованные БЗ, время); сбой — `search.failed` (причина, код).
+
+        События буферизуются с момента создания запроса: переподключение доставляет пропущенное без
+
+        повторного поиска. Heartbeat каждые 15 с. Доступ — создатель запроса.
+
+        '
+      parameters:
+      - $ref: '#/components/parameters/SearchId'
+      responses:
+        '200':
+          description: text/event-stream
+          content:
+            text/event-stream:
+              schema:
+                oneOf:
+                - $ref: '#/components/schemas/SearchEvent'
+                - type: string
+                description: поток событий; SearchEvent описывает данные event-фреймов
+              examples:
+                stream:
+                  value: 'event: search.accepted
+
+                    data: {"search_id":"0192…","kb_mode":"AUTO"}
+
+
+                    event: search.framework
+
+                    data: {"mode":"decomposed","sub_questions":[…]}
+
+
+                    event: search.block
+
+                    data: {"sub_question_id":"q1","status":"found","findings":[…]}
+
+
+                    event: search.done
+
+                    data: {"used_kb_ids":["0192…"],"elapsed_ms":4300}
+
+                    '
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '500':
+          $ref: '#/components/responses/InternalError'
+  /api/search/sessions:
+    get:
+      tags:
+      - История поисков
+      operationId: listSearchSessions
+      summary: Список истории поисков
+      description: FR-36. Только зарегистрированные; анонимные и MCP-поиски не пишутся (6.10).
+      security:
+      - sessionCookie: []
+      - bearerKey: []
+      parameters:
+      - name: q
+        in: query
+        schema:
+          type: string
+        description: подстрока вопроса
+      - name: limit
+        in: query
+        schema:
+          type: integer
+          default: 50
+          maximum: 200
+      - name: offset
+        in: query
+        schema:
+          type: integer
+          default: 0
+      responses:
+        '200':
+          description: Список сессий с кратким текстом последней редакции
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  items:
+                    type: array
+                    items:
+                      $ref: '#/components/schemas/SearchSessionSummary'
+                  total:
+                    type: integer
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '500':
+          $ref: '#/components/responses/InternalError'
+    delete:
+      tags:
+      - История поисков
+      operationId: clearSearchSessions
+      summary: Очистка всей истории владельца
+      security:
+      - sessionCookie: []
+      - bearerKey: []
+      responses:
+        '200':
+          description: История удалена
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '500':
+          $ref: '#/components/responses/InternalError'
+        '429':
+          $ref: '#/components/responses/RateLimited'
+  /api/search/sessions/resolve:
+    post:
+      tags: [История поисков]
+      operationId: resolveSearchSession
+      summary: Найти сохранённую редакцию по вопросу и выбору баз
+      security:
+      - sessionCookie: []
+      - bearerKey: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: false
+              required: [question]
+              properties:
+                question: { type: string, minLength: 1 }
+                kb_mode: { $ref: '#/components/schemas/KbMode' }
+                kb_ids:
+                  type: array
+                  items: { type: string, format: uuid }
+      responses:
+        '200':
+          description: Идентификаторы сессии владельца и совпавшей редакции
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: false
+                required: [session_id, revision_id]
+                properties:
+                  session_id: { type: string, format: uuid }
+                  revision_id: { type: string, format: uuid }
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '422':
+          $ref: '#/components/responses/ValidationError'
+  /api/search/sessions/{id}:
+    get:
+      tags:
+      - История поисков
+      operationId: getSearchSession
+      summary: Снимок результата и редакции вопроса
+      description: Снимок открывается даже после удаления документа — блок приглушён, ссылки скрыты (D-05).
+      security:
+      - sessionCookie: []
+      - bearerKey: []
+      parameters:
+      - $ref: '#/components/parameters/SessionId'
+      responses:
+        '200':
+          description: Сессия с редакциями и снимком
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/SearchSessionDetail'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '500':
+          $ref: '#/components/responses/InternalError'
+    delete:
+      tags:
+      - История поисков
+      operationId: deleteSearchSession
+      summary: Удаление записи истории
+      security:
+      - sessionCookie: []
+      - bearerKey: []
+      parameters:
+      - $ref: '#/components/parameters/SessionId'
+      responses:
+        '200':
+          description: Запись удалена
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '500':
+          $ref: '#/components/responses/InternalError'
+        '429':
+          $ref: '#/components/responses/RateLimited'
+  /api/search/sessions/{id}/question:
+    post:
+      tags:
+      - История поисков
+      operationId: reviseQuestion
+      summary: Правка вопроса — новая редакция (Б-2-О)
+      description: Создаёт редакцию в существующей сессии; навигация «‹ N из M ›».
+      security:
+      - sessionCookie: []
+      - bearerKey: []
+      parameters:
+      - $ref: '#/components/parameters/SessionId'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required:
+              - question
+              properties:
+                question:
+                  type: string
+                kb_mode:
+                  $ref: '#/components/schemas/KbMode'
+                kb_ids:
+                  type: array
+                  items:
+                    type: string
+                    format: uuid
+      responses:
+        '200':
+          description: Новая редакция запущена
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/SearchAccepted'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '413':
+          $ref: '#/components/responses/PayloadTooLarge'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '500':
+          $ref: '#/components/responses/InternalError'
+        '429':
+          $ref: '#/components/responses/RateLimited'
+  /api/search/sessions/{id}/blocks/{n}/retry:
+    post:
+      tags:
+      - История поисков
+      operationId: retryBlock
+      summary: Повтор поиска одного блока (FR-38)
+      description: Обновляет блок в снимке текущей редакции, не создавая новой.
+      security:
+      - sessionCookie: []
+      - bearerKey: []
+      parameters:
+      - $ref: '#/components/parameters/SessionId'
+      - name: n
+        in: path
+        required: true
+        schema:
+          type: string
+        description: идентификатор подвопроса (например q1)
+      responses:
+        '200':
+          description: Блок обновлён
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/AnswerBlock'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '500':
+          $ref: '#/components/responses/InternalError'
+        '429':
+          $ref: '#/components/responses/RateLimited'
+  /api/documents/{id}/source:
+    get:
+      tags:
+      - Документы
+      operationId: downloadSource
+      summary: Скачивание исходного файла (FR-34)
+      description: По правам на БЗ; общедоступные — анонимно. Файл из тома точки входа (только чтение).
+      parameters:
+      - $ref: '#/components/parameters/DocumentId'
+      responses:
+        '200':
+          description: Файл
+          headers:
+            Content-Disposition:
+              description: attachment; filename="<исходное имя>"
+              schema:
+                type: string
+          content:
+            application/octet-stream:
+              schema:
+                type: string
+                format: binary
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '503':
+          $ref: '#/components/responses/Unavailable'
+        '500':
+          $ref: '#/components/responses/InternalError'
+  /api/documents/md/{id}/:
+    get:
+      tags:
+      - Документы
+      operationId: getMdRoot
+      summary: Статический корень MD-версии (FR-40)
+      description: 'index.html из тома results; относительные пути изображений — внутри корня без перезаписи (6.9).
+
+        CSP на каждый ответ: default-src ''none''; img-src ''self''; style-src ''self'' (NFR-10).
+
+        '
+      parameters:
+      - $ref: '#/components/parameters/DocumentId'
+      responses:
+        '200':
+          description: index.html корня
+          content:
+            text/html:
+              schema:
+                type: string
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '503':
+          $ref: '#/components/responses/Unavailable'
+        '500':
+          $ref: '#/components/responses/InternalError'
+  /api/admin/kbs:
+    get:
+      tags:
+      - 'Администрирование: базы знаний'
+      operationId: adminListKbs
+      summary: Список всех баз знаний со статусами и статистикой (FR-6)
+      security:
+      - adminRole: []
+      responses:
+        '200':
+          description: Полный список
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: '#/components/schemas/KbAdmin'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '500':
+          $ref: '#/components/responses/InternalError'
+    post:
+      tags:
+      - 'Администрирование: базы знаний'
+      operationId: adminCreateKb
+      summary: Создание базы знаний с запуском загрузки (FR-1, FR-2)
+      security:
+      - adminRole: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/KbCreateRequest'
+      responses:
+        '200':
+          description: База создана, загрузка запущена
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/KbAdmin'
+        '409':
+          $ref: '#/components/responses/Conflict'
+        '422':
+          $ref: '#/components/responses/ValidationError'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '500':
+          $ref: '#/components/responses/InternalError'
+        '429':
+          $ref: '#/components/responses/RateLimited'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+  /api/admin/kbs/{id}:
+    get:
+      tags:
+      - 'Администрирование: базы знаний'
+      operationId: adminGetKb
+      summary: Карточка базы (FR-6, FR-7)
+      security:
+      - adminRole: []
+      parameters:
+      - $ref: '#/components/parameters/KbId'
+      responses:
+        '200':
+          description: Статус, статистика, ошибки, последнее обновление
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/KbAdmin'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '500':
+          $ref: '#/components/responses/InternalError'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+    patch:
+      tags:
+      - 'Администрирование: базы знаний'
+      operationId: adminPatchKb
+      summary: Изменение настроек (FR-1, FR-26)
+      description: Индексы/чанкинг — с предупреждением о переиндексации (FR-26); доступ — is_public или список пользователей.
+      security:
+      - adminRole: []
+      parameters:
+      - $ref: '#/components/parameters/KbId'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/KbPatchRequest'
+      responses:
+        '200':
+          description: Обновлённая база
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/KbAdmin'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '422':
+          $ref: '#/components/responses/ValidationError'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '500':
+          $ref: '#/components/responses/InternalError'
+        '429':
+          $ref: '#/components/responses/RateLimited'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+    delete:
+      tags:
+      - 'Администрирование: базы знаний'
+      operationId: adminDeleteKb
+      summary: Удаление базы с каскадом (FR-5, FR-25)
+      security:
+      - adminRole: []
+      parameters:
+      - $ref: '#/components/parameters/KbId'
+      responses:
+        '200':
+          description: Удаление запущено (каскад + очистка индексов)
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '500':
+          $ref: '#/components/responses/InternalError'
+        '429':
+          $ref: '#/components/responses/RateLimited'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+  /api/admin/kbs/{id}/rescan:
+    post:
+      tags:
+      - 'Администрирование: базы знаний'
+      operationId: adminRescanKb
+      summary: Повторное сканирование (FR-7, FR-8)
+      security:
+      - adminRole: []
+      parameters:
+      - $ref: '#/components/parameters/KbId'
+      responses:
+        '200':
+          description: Сканирование запущено
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '500':
+          $ref: '#/components/responses/InternalError'
+        '429':
+          $ref: '#/components/responses/RateLimited'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+  /api/admin/kbs/{id}/reindex:
+    post:
+      tags:
+      - 'Администрирование: базы знаний'
+      operationId: adminReindexKb
+      summary: Переиндексация без повторной конвертации (FR-26)
+      security:
+      - adminRole: []
+      parameters:
+      - $ref: '#/components/parameters/KbId'
+      responses:
+        '200':
+          description: Переиндексация запущена
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '500':
+          $ref: '#/components/responses/InternalError'
+        '429':
+          $ref: '#/components/responses/RateLimited'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+  /api/admin/kbs/{id}/documents:
+    get:
+      tags:
+      - 'Администрирование: базы знаний'
+      operationId: adminListKbDocuments
+      summary: Список документов базы и журнал ошибок (FR-6, FR-16)
+      security:
+      - adminRole: []
+      parameters:
+      - $ref: '#/components/parameters/KbId'
+      - name: status
+        in: query
+        schema:
+          $ref: '#/components/schemas/DocumentStatus'
+      - name: limit
+        in: query
+        schema:
+          type: integer
+          default: 100
+          maximum: 500
+      - name: offset
+        in: query
+        schema:
+          type: integer
+          default: 0
+      responses:
+        '200':
+          description: Документы и ошибки
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  documents:
+                    type: array
+                    items:
+                      $ref: '#/components/schemas/DocumentSummary'
+                  errors:
+                    type: array
+                    items:
+                      $ref: '#/components/schemas/PipelineError'
+                  total:
+                    type: integer
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '500':
+          $ref: '#/components/responses/InternalError'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+  /api/admin/kbs/{id}/events:
+    get:
+      tags:
+      - 'Администрирование: базы знаний'
+      operationId: kbEvents
+      summary: 'SSE: прогресс загрузки базы (FR-18)'
+      description: 'События (таблица 6 С-2, поставщик С-7): `kb.stage` (этап конвейера), `kb.progress`
+
+        (счётчики: добавлено/изменено/удалено/ошибок), `kb.file` (статус отдельного файла),
+
+        `kb.done` (итог прогона, длительность). Буферизация и heartbeat — как у поиска.
+
+        '
+      security:
+      - adminRole: []
+      parameters:
+      - $ref: '#/components/parameters/KbId'
+      responses:
+        '200':
+          description: text/event-stream
+          content:
+            text/event-stream:
+              schema:
+                oneOf:
+                - $ref: '#/components/schemas/KbEvent'
+                - type: string
+                description: поток событий; KbEvent описывает данные event-фреймов
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '500':
+          $ref: '#/components/responses/InternalError'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+  /api/admin/documents/{id}/reprocess:
+    post:
+      tags:
+      - 'Администрирование: базы знаний'
+      operationId: adminReprocessDocument
+      summary: Переобработка файла из журнала ошибок (FR-16)
+      description: Ставит задание REPROCESS_FILE; успешная переобработка закрывает ошибку (RESOLVED).
+      security:
+      - adminRole: []
+      parameters:
+      - $ref: '#/components/parameters/DocumentId'
+      responses:
+        '200':
+          description: Переобработка запущена
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '500':
+          $ref: '#/components/responses/InternalError'
+        '429':
+          $ref: '#/components/responses/RateLimited'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+  /api/admin/entry/folders:
+    get:
+      tags:
+      - 'Администрирование: базы знаний'
+      operationId: adminEntryFolders
+      summary: Свободные подпапки точки входа (FR-3)
+      description: Точка входа недоступна — 503 с причиной (С-2 §5).
+      security:
+      - adminRole: []
+      responses:
+        '200':
+          description: Список свободных подпапок
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  entry_path:
+                    type: string
+                    description: путь (только чтение)
+                  folders:
+                    type: array
+                    items:
+                      type: object
+                      properties:
+                        name:
+                          type: string
+                        file_count:
+                          type: integer
+        '503':
+          $ref: '#/components/responses/Unavailable'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '500':
+          $ref: '#/components/responses/InternalError'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+  /api/admin/users:
+    get:
+      tags:
+      - 'Администрирование: пользователи и ключи'
+      operationId: adminListUsers
+      summary: Список пользователей (FR-60)
+      security:
+      - adminRole: []
+      parameters:
+      - name: q
+        in: query
+        schema:
+          type: string
+      - name: role
+        in: query
+        schema:
+          $ref: '#/components/schemas/Role'
+      - name: status
+        in: query
+        schema:
+          type: string
+          enum:
+          - active
+          - blocked
+      responses:
+        '200':
+          description: Список
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: '#/components/schemas/UserSummary'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '500':
+          $ref: '#/components/responses/InternalError'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+    post:
+      tags:
+      - 'Администрирование: пользователи и ключи'
+      operationId: adminCreateUser
+      summary: Создание пользователя (FR-60)
+      security:
+      - adminRole: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/UserCreateRequest'
+      responses:
+        '200':
+          description: Пользователь создан
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/UserDetail'
+        '409':
+          $ref: '#/components/responses/Conflict'
+        '422':
+          $ref: '#/components/responses/ValidationError'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '500':
+          $ref: '#/components/responses/InternalError'
+        '429':
+          $ref: '#/components/responses/RateLimited'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+  /api/admin/users/{id}:
+    get:
+      tags:
+      - 'Администрирование: пользователи и ключи'
+      operationId: adminGetUser
+      summary: Карточка пользователя (FR-61)
+      security:
+      - adminRole: []
+      parameters:
+      - $ref: '#/components/parameters/UserId'
+      responses:
+        '200':
+          description: Роль, статус, префикс ключа, доступ к БЗ
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/UserDetail'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '500':
+          $ref: '#/components/responses/InternalError'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+    patch:
+      tags:
+      - 'Администрирование: пользователи и ключи'
+      operationId: adminPatchUser
+      summary: Изменение роли, статуса, пароля (FR-60)
+      description: Последнего активного администратора нельзя понизить/заблокировать/удалить (FR-60).
+      security:
+      - adminRole: []
+      parameters:
+      - $ref: '#/components/parameters/UserId'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/UserPatchRequest'
+      responses:
+        '200':
+          description: Обновлён
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/UserDetail'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '409':
+          $ref: '#/components/responses/Conflict'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '500':
+          $ref: '#/components/responses/InternalError'
+        '429':
+          $ref: '#/components/responses/RateLimited'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+    delete:
+      tags:
+      - 'Администрирование: пользователи и ключи'
+      operationId: adminDeleteUser
+      summary: Удаление с историей (U-06)
+      description: Ключи отзываются, права снимаются, история удаляется; себя удалить нельзя.
+      security:
+      - adminRole: []
+      parameters:
+      - $ref: '#/components/parameters/UserId'
+      responses:
+        '200':
+          description: Удалён
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '409':
+          $ref: '#/components/responses/Conflict'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '500':
+          $ref: '#/components/responses/InternalError'
+        '429':
+          $ref: '#/components/responses/RateLimited'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+  /api/admin/users/{id}/keys:
+    post:
+      tags:
+      - 'Администрирование: пользователи и ключи'
+      operationId: adminRotateUserKey
+      summary: Генерация и перевыпуск ключа (FR-61)
+      security:
+      - adminRole: []
+      parameters:
+      - $ref: '#/components/parameters/UserId'
+      responses:
+        '200':
+          description: Ключ создан
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ApiKeyInfo'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '500':
+          $ref: '#/components/responses/InternalError'
+        '429':
+          $ref: '#/components/responses/RateLimited'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+  /api/admin/users/{id}/key:
+    get:
+      tags:
+      - 'Администрирование: пользователи и ключи'
+      operationId: adminShowUserKey
+      summary: Показ ключа администратором (U-08, 7.3)
+      description: Показ фиксируется в аудите (key_show_admin).
+      security:
+      - adminRole: []
+      parameters:
+      - $ref: '#/components/parameters/UserId'
+      responses:
+        '200':
+          description: Значение ключа
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ApiKeyReveal'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '500':
+          $ref: '#/components/responses/InternalError'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+  /api/admin/keys/{id}:
+    delete:
+      tags:
+      - 'Администрирование: пользователи и ключи'
+      operationId: adminRevokeKey
+      summary: Отзыв ключа (FR-61)
+      description: Отзыв немедленный и необратимый; следующий запрос — 401.
+      security:
+      - adminRole: []
+      parameters:
+      - $ref: '#/components/parameters/KeyId'
+      responses:
+        '200':
+          description: Ключ отозван
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '500':
+          $ref: '#/components/responses/InternalError'
+        '429':
+          $ref: '#/components/responses/RateLimited'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+  /api/admin/models/downloads:
+    get:
+      tags: ['Администрирование: настройки']
+      operationId: modelDownloads
+      summary: Установленные модели и последнее задание каждого типа
+      security: [{adminRole: []}]
+      responses:
+        '200':
+          description: Каталог и состояние фоновых загрузок.
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [jobs, installed]
+                properties:
+                  jobs: {type: array, items: {$ref: '#/components/schemas/ModelDownloadJob'}}
+                  installed: {type: array, items: {$ref: '#/components/schemas/InstalledModel'}}
+        '401': {$ref: '#/components/responses/Unauthorized'}
+        '403': {$ref: '#/components/responses/Forbidden'}
+        '503': {$ref: '#/components/responses/Unavailable'}
+    post:
+      tags: ['Администрирование: настройки']
+      operationId: downloadModel
+      summary: Загрузить доступную версию модели Hugging Face в постоянный каталог
+      security: [{adminRole: []}]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: false
+              required: [kind, repo_id]
+              properties:
+                kind: {enum: [llm, embedding]}
+                repo_id: {type: string, examples: [BAAI/bge-m3]}
+                revision: {type: [string, 'null'], default: main}
+      responses:
+        '202':
+          description: Задание принято. Установленную модель выбирают через настройки.
+          content:
+            application/json: {schema: {$ref: '#/components/schemas/ModelDownloadJob'}}
+        '401': {$ref: '#/components/responses/Unauthorized'}
+        '403': {$ref: '#/components/responses/Forbidden'}
+        '409': {$ref: '#/components/responses/Conflict'}
+        '422': {$ref: '#/components/responses/ValidationError'}
+        '503': {$ref: '#/components/responses/Unavailable'}
+  /api/admin/settings:
+    get:
+      tags:
+      - 'Администрирование: настройки'
+      operationId: adminGetSettings
+      summary: Чтение настроек эксплуатации (UI 9.1)
+      security:
+      - adminRole: []
+      responses:
+        '200':
+          description: Значения ключей (секреты — маской)
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/SettingsValues'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '500':
+          $ref: '#/components/responses/InternalError'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+    patch:
+      tags:
+      - 'Администрирование: настройки'
+      operationId: adminPatchSettings
+      summary: Запись настроек по ключам (D-17)
+      description: 'Валидация по схеме настроек до записи: невалидное — 422 без записи; нарушение зависимостей — 422 со списком ключей. Каждое изменение — событие аудита (старое → новое, секреты маской).'
+      security:
+      - adminRole: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/SettingsValues'
+      responses:
+        '200':
+          description: Применённые значения
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/SettingsValues'
+        '422':
+          $ref: '#/components/responses/ValidationError'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '500':
+          $ref: '#/components/responses/InternalError'
+        '429':
+          $ref: '#/components/responses/RateLimited'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+  /api/admin/settings/check:
+    post:
+      tags:
+      - 'Администрирование: настройки'
+      operationId: adminCheckSettings
+      summary: «Проверить» подключение или модель (С-5 §3.3)
+      description: 'Цели: llm (пробное разбиение с замером времени), embedding (пробный эмбеддинг), entry (доступность и свободные подпапки), qdrant, opensearch (ping и версия).'
+      security:
+      - adminRole: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required:
+              - target
+              properties:
+                target:
+                  type: string
+                  enum:
+                  - llm
+                  - embedding
+                  - entry
+                  - qdrant
+                  - opensearch
+      responses:
+        '200':
+          description: Результат проверки
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  ok:
+                    type: boolean
+                  message:
+                    type: string
+                    description: 'например «OK · 8 мс · коллекций: 5»'
+                  details:
+                    type: object
+                    additionalProperties: true
+        '503':
+          $ref: '#/components/responses/Unavailable'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '500':
+          $ref: '#/components/responses/InternalError'
+        '429':
+          $ref: '#/components/responses/RateLimited'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+  /api/admin/pipeline-errors/{id}/status:
+    post:
+      tags:
+      - 'Администрирование: аудит и ошибки'
+      operationId: adminSetPipelineErrorStatus
+      summary: Ручное закрытие или открытие ошибки конвейера (FR-16, ревизия С-2 1.1)
+      description: Закрытие «Игнорировать» (status=IGNORED) или открытие повторно закрытой вручную (status=NEW). Достижимость статуса IGNORED и события аудита error_ignore/error_resolve — этот маршрут; переобработка файла — POST /api/admin/documents/{id}/reprocess.
+      security:
+      - adminRole: []
+      parameters:
+      - $ref: '#/components/parameters/ErrorId'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required:
+              - status
+              additionalProperties: false
+              properties:
+                status:
+                  type: string
+                  enum:
+                  - IGNORED
+                  - NEW
+      responses:
+        '200':
+          description: Статус изменён
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/PipelineError'
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '409':
+          $ref: '#/components/responses/Conflict'
+        '422':
+          $ref: '#/components/responses/ValidationError'
+        '500':
+          $ref: '#/components/responses/InternalError'
+        '429':
+          $ref: '#/components/responses/RateLimited'
+  /api/admin/audit:
+    get:
+      tags:
+      - 'Администрирование: аудит и ошибки'
+      operationId: adminAuditLog
+      summary: Журнал аудита с фильтрами (FR-63)
+      security:
+      - adminRole: []
+      parameters:
+      - name: actor_id
+        in: query
+        schema:
+          type: string
+          format: uuid
+      - name: action
+        in: query
+        schema:
+          type: string
+      - name: from
+        in: query
+        schema:
+          type: string
+          format: date
+      - name: to
+        in: query
+        schema:
+          type: string
+          format: date
+      - name: limit
+        in: query
+        schema:
+          type: integer
+          default: 100
+          maximum: 1000
+      - name: offset
+        in: query
+        schema:
+          type: integer
+          default: 0
+      responses:
+        '200':
+          description: События аудита
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  items:
+                    type: array
+                    items:
+                      $ref: '#/components/schemas/AuditEvent'
+                  total:
+                    type: integer
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '500':
+          $ref: '#/components/responses/InternalError'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+  /api/admin/audit/export.csv:
+    get:
+      tags:
+      - 'Администрирование: аудит и ошибки'
+      operationId: adminAuditExport
+      summary: Выгрузка CSV по фильтрам (Q-25)
+      description: Потоковая генерация без полной загрузки периода в память; сама выгрузка — событие audit_export.
+      security:
+      - adminRole: []
+      parameters:
+      - name: actor_id
+        in: query
+        schema:
+          type: string
+          format: uuid
+      - name: action
+        in: query
+        schema:
+          type: string
+      - name: from
+        in: query
+        schema:
+          type: string
+          format: date
+      - name: to
+        in: query
+        schema:
+          type: string
+          format: date
+      responses:
+        '200':
+          description: CSV-поток
+          content:
+            text/csv:
+              schema:
+                type: string
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '500':
+          $ref: '#/components/responses/InternalError'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+  /api/admin/pipeline-errors:
+    get:
+      tags:
+      - 'Администрирование: аудит и ошибки'
+      operationId: adminPipelineErrors
+      summary: Журнал ошибок конвейера с фильтрами (FR-16)
+      security:
+      - adminRole: []
+      parameters:
+      - name: kb_id
+        in: query
+        schema:
+          type: string
+          format: uuid
+      - name: stage
+        in: query
+        schema:
+          type: string
+          enum:
+          - SCAN
+          - CONVERT
+          - INDEX
+      - name: status
+        in: query
+        schema:
+          type: string
+          enum:
+          - NEW
+          - QUEUED_RETRY
+          - RESOLVED
+          - IGNORED
+      - name: limit
+        in: query
+        schema:
+          type: integer
+          default: 100
+          maximum: 500
+      - name: offset
+        in: query
+        schema:
+          type: integer
+          default: 0
+      responses:
+        '200':
+          description: Ошибки конвейера
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  items:
+                    type: array
+                    items:
+                      $ref: '#/components/schemas/PipelineError'
+                  total:
+                    type: integer
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '500':
+          $ref: '#/components/responses/InternalError'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+  /api/system/state:
+    get:
+      tags:
+      - Система
+      operationId: systemState
+      summary: Состояние компонентов и сервера (FR-67)
+      description: 'С-14, D-02. Компоненты: приложение, метабаза, очередь, Qdrant, OpenSearch, модель эмбеддингов, LLM, точка входа. Состояния сервера: ready / limited / setup_required / unavailable.'
+      security:
+      - adminRole: []
+      responses:
+        '200':
+          description: Состояние (только администратор — С-14, таблица 5)
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/SystemState'
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '403':
+          $ref: '#/components/responses/Forbidden'
+        '500':
+          $ref: '#/components/responses/InternalError'
+  /:
+    get:
+      tags:
+      - Система
+      operationId: spa
+      summary: SPA-интерфейс
+      security:
+      - {}
+      responses:
+        '200':
+          description: index.html
+          content:
+            text/html:
+              schema:
+                type: string
+        '500':
+          $ref: '#/components/responses/InternalError'
+  /assets/{path}:
+    get:
+      tags:
+      - Система
+      operationId: spaAssets
+      summary: Статика SPA с отпечатками в именах
+      security:
+      - {}
+      parameters:
+      - name: path
+        in: path
+        required: true
+        schema:
+          type: string
+      responses:
+        '200':
+          description: 'Файл (Cache-Control: immutable)'
+        '404':
+          $ref: '#/components/responses/NotFound'
+        '500':
+          $ref: '#/components/responses/InternalError'
+  /api/openapi.json:
+    get:
+      tags:
+      - Система
+      operationId: openapi
+      summary: Эта схема (FR-53)
+      security:
+      - {}
+      responses:
+        '200':
+          description: OpenAPI-документ
+          content:
+            application/json:
+              schema:
+                type: object
+        '500':
+          $ref: '#/components/responses/InternalError'
+  /health:
+    get:
+      tags:
+      - Система
+      operationId: health
+      summary: Health-check приложения для Docker (NFR-8)
+      description: Без аутентификации, только внутри сетей.
+      security:
+      - {}
+      responses:
+        '200':
+          description: Приложение живо
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/HealthStatus'
+        '503':
+          $ref: '#/components/responses/Unavailable'
+        '500':
+          $ref: '#/components/responses/InternalError'
+  /mcp:
+    post:
+      tags:
+      - Система
+      operationId: mcp
+      summary: 'MCP-транспорт: streamable HTTP (С-4) — вне REST-реестра'
+      description: 'Заглушка для полноты реестра маршрутов сервера. Контракт MCP — документ С-4:
+
+        три инструмента первой версии (СВ-5), только ключ API (401 без), анонимный
+
+        доступ отсутствует (6.10). В сравнение состава путей с реестром С-2 (таблицы 3–5)
+
+        НЕ включается; транспортная реализация — этап Б-10.
+
+        '
+      security:
+      - bearerKey: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: true
+      responses:
+        '200':
+          description: Ответ MCP (JSON-RPC / streamable HTTP)
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: true
+        '401':
+          $ref: '#/components/responses/Unauthorized'
+        '400':
+          $ref: '#/components/responses/BadRequest'
+        '500':
+          $ref: '#/components/responses/InternalError'
+        '429':
+          $ref: '#/components/responses/RateLimited'
+components:
+  parameters:
+    SearchId:
+      name: id
+      in: path
+      required: true
+      schema:
+        type: string
+      description: идентификатор запроса; uuid или неперсистентный идентификатор анонимного поиска (FR-65)
+    SessionId:
+      name: id
+      in: path
+      required: true
+      schema:
+        type: string
+        format: uuid
+    KbId:
+      name: id
+      in: path
+      required: true
+      schema:
+        type: string
+        format: uuid
+    DocumentId:
+      name: id
+      in: path
+      required: true
+      schema:
+        type: string
+        format: uuid
+    UserId:
+      name: id
+      in: path
+      required: true
+      schema:
+        type: string
+        format: uuid
+    KeyId:
+      name: id
+      in: path
+      required: true
+      schema:
+        type: string
+        format: uuid
+    ErrorId:
+      name: id
+      in: path
+      required: true
+      schema:
+        type: string
+        format: uuid
+  securitySchemes:
+    adminRole:
+      type: apiKey
+      in: cookie
+      name: librarian_session
+      description: 'Административные маршруты (С-2, таблица 4): роль ADMIN; проверка С-3 (fail secure)'
+    sessionCookie:
+      type: apiKey
+      in: cookie
+      name: librarian_session
+      description: Cookie-сессия (HttpOnly, SameSite=Lax); изменяющие запросы — с заголовком X-CSRF-Token
+    bearerKey:
+      type: http
+      scheme: bearer
+      description: Ключ API (32 байта, base64url, префикс lbk-); права владельца ключа
+  responses:
+    BadRequest:
+      description: Тело не разбирается (не-JSON) — С-2, таблица 8
+      content:
+        application/json:
+          schema:
+            $ref: '#/components/schemas/Error'
+    RateLimited:
+      description: Лимит частоты на ключ — место зарезервировано, вводится в версии 2 (FR-54)
+      content:
+        application/json:
+          schema:
+            $ref: '#/components/schemas/Error'
+    InternalError:
+      description: Внутренняя ошибка; без деталей наружу, с контекстом в логи (NFR-8)
+      content:
+        application/json:
+          schema:
+            $ref: '#/components/schemas/Error'
+    Unauthorized:
+      description: Нет сессии и ключа на защищённом маршруте
+      content:
+        application/json:
+          schema:
+            $ref: '#/components/schemas/Error'
+    Forbidden:
+      description: Право отсутствует или CSRF не прошёл
+      content:
+        application/json:
+          schema:
+            $ref: '#/components/schemas/Error'
+    NotFound:
+      description: Ресурс не существует
+      content:
+        application/json:
+          schema:
+            $ref: '#/components/schemas/Error'
+    Conflict:
+      description: Конфликт состояния (имя занято, подпапка привязана, повторная постановка)
+      content:
+        application/json:
+          schema:
+            $ref: '#/components/schemas/Error'
+    PayloadTooLarge:
+      description: Превышен допустимый размер тела запроса.
+      content:
+        application/json:
+          schema:
+            $ref: '#/components/schemas/Error'
+    ValidationError:
+      description: Вход невалиден по схеме
+      content:
+        application/json:
+          schema:
+            $ref: '#/components/schemas/Error'
+    Unavailable:
+      description: Обязательная зависимость недоступна (состояние «Недоступен», D-02)
+      content:
+        application/json:
+          schema:
+            $ref: '#/components/schemas/Error'
+  schemas:
+    InstalledModel:
+      type: object
+      required: [repo_id, revision, model, size_bytes, kinds]
+      properties:
+        repo_id: {type: string}
+        revision: {type: string, pattern: '^[0-9a-f]{40}$'}
+        model: {type: string, description: 'Идентификатор для активации в формате репозиторий@ревизия.'}
+        size_bytes: {type: integer, minimum: 0}
+        kinds: {type: array, items: {enum: [llm, embedding]}}
+    ModelDownloadJob:
+      type: object
+      required: [id, kind, repo_id, revision, status, downloaded_bytes, total_bytes, model, error, created_at, updated_at]
+      properties:
+        id: {type: string, format: uuid}
+        kind: {enum: [llm, embedding]}
+        repo_id: {type: string}
+        revision: {type: string}
+        status: {enum: [queued, downloading, ready, failed]}
+        downloaded_bytes: {type: integer, minimum: 0}
+        total_bytes: {type: [integer, 'null'], minimum: 0}
+        model: {type: [string, 'null']}
+        error: {type: [string, 'null']}
+        created_at: {type: string, format: date-time}
+        updated_at: {type: string, format: date-time}
+    Error:
+      type: object
+      description: Единый формат тела ошибки всех маршрутов (С-2 §5)
+      required:
+      - code
+      - message
+      properties:
+        code:
+          type: string
+          description: Машинный код (например AUTH_REQUIRED, KB_NAME_TAKEN)
+        message:
+          type: string
+          description: Читаемое описание
+        details:
+          type:
+          - object
+          - 'null'
+          additionalProperties: true
+    Role:
+      type: string
+      enum:
+      - ADMIN
+      - USER
+      description: Роли (FR-60); отдельного типа «служебная запись» нет
+    KbMode:
+      type: string
+      enum:
+      - AUTO
+      - ALL
+      - EXPLICIT
+      description: Режимы выбора баз (D-06)
+    DocumentStatus:
+      type: string
+      enum:
+      - NEW
+      - QUEUED
+      - CONVERTING
+      - CONVERTED
+      - INDEXING
+      - INDEXED
+      - ERROR
+      - SKIPPED
+      - MISSING
+      description: Статусная машина документов (С-1, таблица 17)
+    KbStatus:
+      type: string
+      enum:
+      - IN_QUEUE
+      - SCANNING
+      - CONVERTING
+      - INDEXING
+      - READY
+      - READY_WITH_ERRORS
+      - ERROR
+      description: Статусная машина баз знаний (С-1, таблица 17)
+    LoginRequest:
+      type: object
+      required:
+      - username
+      - password
+      properties:
+        username:
+          type: string
+          minLength: 1
+        password:
+          type: string
+          format: password
+          minLength: 1
+        remember:
+          type: boolean
+          default: false
+          description: «Запомнить меня» — 30 дней
+    SetupRequest:
+      type: object
+      required:
+      - token
+      - username
+      - password
+      - full_name
+      properties:
+        token:
+          type: string
+          description: одноразовый токен первичной настройки
+        username:
+          type: string
+          minLength: 1
+        password:
+          type: string
+          format: password
+          minLength: 1
+        full_name:
+          type: string
+          minLength: 1
+    PasswordChangeRequest:
+      type: object
+      required:
+      - current_password
+      - new_password
+      properties:
+        current_password:
+          type: string
+          format: password
+        new_password:
+          type: string
+          format: password
+          minLength: 1
+    MeResponse:
+      type: object
+      required:
+      - anonymous
+      properties:
+        anonymous:
+          type: boolean
+          description: true — анонимный контекст (нет сессии и ключа)
+        csrf_token:
+          type:
+          - string
+          - 'null'
+          description: CSRF-токен текущей сессии (только при cookie-входе; выдача — С-3, ревизия 1.1); null для ключа и анонима
+        username:
+          type: string
+        full_name:
+          type: string
+        role:
+          $ref: '#/components/schemas/Role'
+        must_change_password:
+          type: boolean
+        theme:
+          type: string
+          enum:
+          - light
+          - dark
+        language:
+          type: string
+          enum:
+          - ru
+          - en
+    ApiKeyInfo:
+      type: object
+      properties:
+        id:
+          type: string
+          format: uuid
+        prefix:
+          type: string
+          description: префикс для отображения (lbk-…)
+        created_at:
+          type: string
+          format: date-time
+        last_used_at:
+          type:
+          - string
+          - 'null'
+          format: date-time
+        is_active:
+          type: boolean
+    ApiKeyReveal:
+      type: object
+      properties:
+        value:
+          type: string
+          description: значение ключа; показ фиксируется в аудите
+    KbSummary:
+      type: object
+      properties:
+        id:
+          type: string
+          format: uuid
+        name:
+          type: string
+        description:
+          type: string
+        status:
+          $ref: '#/components/schemas/KbStatus'
+        is_public:
+          type: boolean
+        document_count:
+          type: integer
+        updated_at:
+          type: string
+          format: date-time
+    KbAdmin:
+      type: object
+      properties:
+        id:
+          type: string
+          format: uuid
+        name:
+          type: string
+        description:
+          type: string
+        source_kind:
+          type: string
+          enum:
+          - SUBFOLDER
+          - FULL_PATH
+        source_path:
+          type: string
+          description: полный путь — только администратору (Q-22)
+        status:
+          $ref: '#/components/schemas/KbStatus'
+        is_public:
+          type: boolean
+        indexing_settings:
+          type: object
+          additionalProperties: true
+        statistics:
+          type: object
+          required:
+          - documents
+          - chunks
+          - indexed
+          - skipped
+          - errors
+          - size_bytes
+          properties:
+            documents:
+              type: integer
+            chunks:
+              type: integer
+              description: COUNT по chunks(kb_id) — без денормализации (С-6)
+            indexed:
+              type: integer
+            skipped:
+              type: integer
+            errors:
+              type: integer
+            size_bytes:
+              type: integer
+              description: сумма archive_size (UI 7.2)
+        last_run:
+          type:
+          - object
+          - 'null'
+          description: итог последнего завершённого прогона (UI 7.2, приёмка С-6 №8; полная история прогонов не хранится — D-10)
+          required:
+          - finished_at
+          - added
+          - changed
+          - removed
+          - errors
+          - duration_ms
+          properties:
+            finished_at:
+              type: string
+              format: date-time
+            added:
+              type: integer
+              description: добавлено в последнем прогоне (FR-7)
+            changed:
+              type: integer
+              description: изменено по чексумме (FR-7)
+            removed:
+              type: integer
+              description: исчезнувшие из источника (FR-8)
+            errors:
+              type: integer
+            duration_ms:
+              type: integer
+        created_by:
+          type:
+          - string
+          - 'null'
+          format: uuid
+        created_at:
+          type: string
+          format: date-time
+    KbCreateRequest:
+      type: object
+      required:
+      - name
+      - description
+      - source_kind
+      - source_path
+      - is_public
+      properties:
+        name:
+          type: string
+          minLength: 1
+        description:
+          type: string
+          minLength: 1
+        source_kind:
+          type: string
+          enum:
+          - SUBFOLDER
+          - FULL_PATH
+        source_path:
+          type: string
+          description: подпапка точки входа (должна быть свободна, FR-3) или полный путь
+        is_public:
+          type: boolean
+        indexing_settings:
+          type: object
+          additionalProperties: true
+    KbPatchRequest:
+      type: object
+      properties:
+        name:
+          type: string
+        description:
+          type: string
+        is_public:
+          type: boolean
+        indexing_settings:
+          type: object
+          additionalProperties: true
+        permitted_user_ids:
+          type: array
+          items:
+            type: string
+            format: uuid
+          description: список доступа при is_public=false
+    DocumentSummary:
+      type: object
+      properties:
+        id:
+          type: string
+          format: uuid
+        file_name:
+          type: string
+        source_path:
+          type: string
+        format:
+          type: string
+        size_bytes:
+          type: integer
+        pages:
+          type:
+          - integer
+          - 'null'
+        status:
+          $ref: '#/components/schemas/DocumentStatus'
+        error_note:
+          type:
+          - string
+          - 'null'
+        archive_size:
+          type:
+          - integer
+          - 'null'
+        converted_at:
+          type:
+          - string
+          - 'null'
+          format: date-time
+        indexed_at:
+          type:
+          - string
+          - 'null'
+          format: date-time
+    PipelineError:
+      type: object
+      properties:
+        id:
+          type: string
+          format: uuid
+        kb_id:
+          type: string
+          format: uuid
+        document_id:
+          type:
+          - string
+          - 'null'
+          format: uuid
+        file_path:
+          type: string
+        stage:
+          type: string
+          enum:
+          - SCAN
+          - CONVERT
+          - INDEX
+        tool:
+          type:
+          - string
+          - 'null'
+          description: docling, ocrmypdf, pandoc, ddjvu, indexer
+        error_code:
+          type: string
+          enum:
+          - UNSUPPORTED
+          - PROTECTED
+          - CORRUPTED
+          - TIMEOUT
+          - FAILED
+        message:
+          type: string
+        status:
+          type: string
+          enum:
+          - NEW
+          - QUEUED_RETRY
+          - RESOLVED
+          - IGNORED
+        attempts:
+          type: integer
+        first_seen_at:
+          type: string
+          format: date-time
+        last_seen_at:
+          type: string
+          format: date-time
+    UserSummary:
+      type: object
+      properties:
+        id:
+          type: string
+          format: uuid
+        username:
+          type: string
+        full_name:
+          type: string
+        role:
+          $ref: '#/components/schemas/Role'
+        is_active:
+          type: boolean
+        key_prefix:
+          type:
+          - string
+          - 'null'
+        last_login_at:
+          type:
+          - string
+          - 'null'
+          format: date-time
+    UserDetail:
+      allOf:
+      - $ref: '#/components/schemas/UserSummary'
+      - type: object
+        properties:
+          must_change_password:
+            type: boolean
+          is_service:
+            type: boolean
+            description: технический признак записи без веб-входа; в UI не выделяется
+          kb_ids:
+            type: array
+            items:
+              type: string
+              format: uuid
+    UserCreateRequest:
+      type: object
+      required:
+      - username
+      - full_name
+      - role
+      properties:
+        username:
+          type: string
+          minLength: 1
+        full_name:
+          type: string
+          minLength: 1
+        role:
+          $ref: '#/components/schemas/Role'
+        generate_password:
+          type: boolean
+          default: true
+        password:
+          type:
+          - string
+          - 'null'
+          format: password
+          minLength: 1
+        must_change_password:
+          type: boolean
+          default: true
+        is_service:
+          type: boolean
+          default: false
+          description: запись без веб-входа (для MCP-агентов), вход только по ключу
+    UserPatchRequest:
+      type: object
+      properties:
+        full_name:
+          type: string
+        role:
+          $ref: '#/components/schemas/Role'
+        is_active:
+          type: boolean
+        password:
+          type: string
+          format: password
+          minLength: 1
+        must_change_password:
+          type: boolean
+    SearchRequest:
+      type: object
+      required:
+      - question
+      allOf:
+      - if:
+          required: [block]
+        then:
+          required: [stream]
+          properties:
+            stream:
+              const: false
+      properties:
+        block:
+          type: array
+          minItems: 1
+          contains:
+            properties:
+              type:
+                const: independent
+          minContains: 1
+          maxContains: 1
+          items:
+            $ref: '#/components/schemas/SubQuestion'
+            not:
+              required: [original_text]
+          description: Повтор одного независимого подвопроса с его уточнениями без сохранения в истории. Сервер проверяет доступ к базам при каждом запросе.
+        question:
+          type: string
+          minLength: 1
+        kb_mode:
+          $ref: '#/components/schemas/KbMode'
+        kb_ids:
+          type: array
+          items:
+            type: string
+            format: uuid
+          description: только для EXPLICIT; недоступная база — 403
+        stream:
+          type: boolean
+          default: true
+          description: false — синхронный ответ без SSE
+    SearchAccepted:
+      type: object
+      required:
+      - search_id
+      - stream_url
+      additionalProperties: false
+      properties:
+        search_id:
+          type: string
+          description: идентификатор поискового запроса; формат не фиксируется реестром С-2 (uuid для зарегистрированных, неперсистентный идентификатор для анонимов — FR-65), поэтому без format:uuid
+        stream_url:
+          type: string
+          example: /api/search/{id}/events
+    SubQuestion:
+      type: object
+      required:
+      - id
+      - type
+      - text
+      properties:
+        id:
+          type: string
+          description: ключ правки и повторного поиска блока (q1, q2, …)
+        type:
+          type: string
+          enum:
+          - independent
+          - refinement
+        parent:
+          type:
+          - string
+          - 'null'
+          description: идентификатор родителя — только у уточняющего
+        text:
+          type: string
+        original_text:
+          type: string
+          readOnly: true
+          description: Исходная формулировка до первой правки.
+        search_hint:
+          type: array
+          items:
+            type: string
+          description: Необязательный список синонимов и формулировок для поиска.
+        kb_hints:
+          type: array
+          items:
+            type: string
+          description: подсказка баз по описаниям; заполняется только в AUTO
+    AnswerBlockDocument:
+      type: object
+      description: Снимок блоков ответа (контракт С-10, полная схема — schemas/answer_block.schema.json)
+      required:
+      - schema_version
+      - mode
+      - blocks
+      properties:
+        kb_mode:
+          $ref: '#/components/schemas/KbMode'
+        kb_ids:
+          type: array
+          items: { type: string, format: uuid }
+        schema_version:
+          type: string
+          example: 1.2.1
+        mode:
+          type: string
+          enum:
+          - decomposed
+          - as_is
+          description: 'as_is — ОДИН блок по исходному вопросу: нормальный режим без LLM, не деградация; уведомление о работе без LLM — только по полю degraded'
+        sub_questions:
+          type: array
+          items:
+            $ref: '#/components/schemas/SubQuestion'
+        blocks:
+          type: array
+          items:
+            $ref: '#/components/schemas/AnswerBlock'
+        used_kb_ids:
+          type: array
+          items:
+            type: string
+            format: uuid
+        elapsed_ms:
+          type: integer
+        degraded:
+          type: boolean
+          description: true — работали без LLM (уведомление в теле ответа, FR-31)
+        degraded_reason:
+          $ref: '#/components/schemas/DecompositionFailure'
+    DecompositionFailure:
+      type: string
+      enum: [invalid_response, timeout, unavailable, context_length]
+      description: Причина, по которой поиск выполнился по исходному вопросу после попытки декомпозиции.
+    AnswerBlock:
+      type: object
+      required:
+      - sub_question_id
+      - status
+      - findings
+      description: Проекция $defs/block схемы answer_block.schema.json 1.1; статус связан с находками (found ⇒ непусто, not_found ⇒ пусто — проверяется схемой)
+      properties:
+        sub_question_id:
+          type: string
+          pattern: ^q[1-9][0-9]*$
+        status:
+          type: string
+          enum:
+          - found
+          - partial
+          - not_found
+          description: 'машинные имена статусов (С-10: найдено / найдено частично / не найдено); пороги — search.threshold_* на шкале RRF'
+        findings:
+          type: array
+          description: Число находок задаётся настройками поиска.
+          items:
+            $ref: '#/components/schemas/Finding'
+        refinement_note:
+          type:
+          - string
+          - 'null'
+          description: «уточнение не найдено» — блок по родителю
+    Finding:
+      type: object
+      required:
+      - chunk_id
+      - document_id
+      - kb_id
+      - document_name
+      - kb_name
+      - available
+      - fragment
+      - score
+      - links
+      description: 'Проекция JSON Schema answer_block.schema.json 1.1 (без additionalProperties: false — OpenAPI-проекция допускает расширения, источник истины — схема)'
+      properties:
+        chunk_id:
+          type: string
+          format: uuid
+        document_id:
+          type: string
+          format: uuid
+        kb_id:
+          type: string
+          format: uuid
+        document_name:
+          type:
+          - string
+          - 'null'
+          description: 'D-05: имя файла-снимок; после удаления документа читается из снимка'
+        kb_name:
+          type:
+          - string
+          - 'null'
+          description: 'D-05: имя базы-снимок на момент поиска'
+        available:
+          type: boolean
+          description: 'D-05: false — документ удалён/база недоступна: блок приглушён, ссылки скрыты (null внутри links)'
+        fragment:
+          type: string
+          description: текст фрагмента; совпадения подсвечиваются UI
+        heading_chain:
+          type: array
+          items:
+            type: string
+          description: 'цепочка заголовков #, ##, ### до раздела'
+        score:
+          type: number
+          description: балл на шкале RRF (Σ 1/(rrf_k + rank), веса уточнений П-02); пороги — search.threshold_*
+        also_in_sub_question_id:
+          type:
+          - string
+          - 'null'
+          description: пометка «найдено также по подвопросу N»
+        kb_updating:
+          type: boolean
+          description: «база обновляется, результат может быть неполным» (FR-34)
+        links:
+          type: object
+          required:
+          - source
+          - md
+          - anchor
+          properties:
+            source:
+              type:
+              - string
+              - 'null'
+              description: /api/documents/{id}/source; null при available=false (D-05)
+            md:
+              type:
+              - string
+              - 'null'
+              description: /api/documents/md/{id}/; null при available=false
+            anchor:
+              type:
+              - string
+              - 'null'
+              description: '#chunk-N (FR-40); null при available=false'
+          description: 'ОБЯЗАТЕЛЬНО: «скрыто» = все поля null (D-05), отличается от отсутствия объекта'
+    SearchSessionSummary:
+      type: object
+      properties:
+        id:
+          type: string
+          format: uuid
+        question:
+          type: string
+          description: краткий текст последней редакции
+        revision_count:
+          type: integer
+        created_at:
+          type: string
+          format: date-time
+        last_run_at:
+          type: string
+          format: date-time
+    SearchSessionDetail:
+      allOf:
+      - $ref: '#/components/schemas/SearchSessionSummary'
+      - type: object
+        properties:
+          kb_mode:
+            $ref: '#/components/schemas/KbMode'
+          kb_ids:
+            type: array
+            items:
+              type: string
+              format: uuid
+          revisions:
+            type: array
+            items:
+              type: object
+              properties:
+                id:
+                  type: string
+                  format: uuid
+                question:
+                  type: string
+                created_at:
+                  type: string
+                  format: date-time
+                answer_snapshot:
+                  $ref: '#/components/schemas/AnswerBlockDocument'
+    SettingsValues:
+      type: object
+      description: Значения по ключам (schemas/settings.schema.json); секреты — маской
+      additionalProperties: true
+      example:
+        search.top_k: 10
+        search.show_first: 3
+        models.llm.mode: local
+    AuditEvent:
+      type: object
+      required:
+      - id
+      - occurred_at
+      - actor_type
+      - actor_name
+      - action
+      - result
+      - context
+      description: 'Проекция schemas/audit_event.schema.json 1.1 (С-13, таблица 4): id обязателен (PK и дедупликация), action — закрытый enum, auth_denied несёт address, context — закрытый по именям набор без текстов вопросов'
+      properties:
+        id:
+          type: string
+          format: uuid
+        occurred_at:
+          type: string
+          format: date-time
+        actor_type:
+          type: string
+          enum:
+          - USER
+          - SERVICE
+          - WORKER
+        actor_id:
+          type:
+          - string
+          - 'null'
+          format: uuid
+        actor_name:
+          type: string
+        action:
+          type: string
+          enum:
+          - login
+          - login_failed
+          - login_blocked
+          - logout
+          - setup_completed
+          - kb_create
+          - kb_update
+          - kb_rescan
+          - kb_reindex
+          - kb_delete
+          - kb_publish
+          - kb_unpublish
+          - permission_grant
+          - permission_revoke
+          - user_create
+          - user_update
+          - user_block
+          - user_unblock
+          - user_delete
+          - key_generate
+          - key_show
+          - key_show_admin
+          - key_revoke
+          - password_change
+          - password_reset
+          - settings_change
+          - reprocess_file
+          - audit_export
+          - error_ignore
+          - error_resolve
+          - auth_denied
+          description: 'закрытый словарь С-13, таблица 3 (ревизия 1.1: + error_resolve)'
+        object_type:
+          type:
+          - string
+          - 'null'
+          enum:
+          - kb
+          - user
+          - key
+          - document
+          - setting
+          - session
+          - error
+          - 'null'
+        object_id:
+          type:
+          - string
+          - 'null'
+          description: uuid сущности ИЛИ ключ настройки строкой (search.top_k при object_type=setting); НЕ format:uuid
+        address:
+          type:
+          - string
+          - 'null'
+          description: обязателен (не null) при action=auth_denied
+        result:
+          type: string
+          enum:
+          - SUCCESS
+          - DENIED
+          - ERROR
+        context:
+          type: object
+          additionalProperties:
+            type:
+            - string
+            - number
+            - boolean
+            - 'null'
+          description: закрытый по именям набор (key/old/new, job_id, search_id, route, reason); имена question/query/text/fragment/password/token/api_key запрещены (NFR-8); значения — только скаляры
+    SystemState:
+      type: object
+      required:
+      - server_state
+      - checked_at
+      - components
+      - queue
+      - disk
+      - metrics_today
+      description: 'Экран мониторинга UI 10 / С-14 таблица 5: компоненты со временем опроса, версии движков, очередь, диск, ошибки за сутки'
+      properties:
+        server_state:
+          type: string
+          enum:
+          - ready
+          - limited
+          - setup_required
+          - unavailable
+          description: 'D-02: Готов / Ограниченный режим / Требуется настройка / Недоступен'
+        checked_at:
+          type: string
+          format: date-time
+          description: время последнего опроса компонентов; до первого опроса у компонента state=unknown, latency=null (UI 11)
+        components:
+          type: array
+          items:
+            type: object
+            required:
+            - name
+            - state
+            properties:
+              name:
+                type: string
+                enum:
+                - app
+                - db
+                - queue
+                - workers_convert
+                - workers_index
+                - qdrant
+                - opensearch
+                - embedding
+                - llm
+                - entry
+              state:
+                type: string
+                enum:
+                - ok
+                - degraded
+                - down
+                - unknown
+              latency_ms:
+                type:
+                - integer
+                - 'null'
+                description: «—» (null) до первого опроса
+              version:
+                type:
+                - string
+                - 'null'
+                description: версия Qdrant/OpenSearch из их health-ответов (С-14, таблица 5)
+              details:
+                type:
+                - string
+                - 'null'
+                description: например «загружена · bge-m3», «alive · 2 воркера» (heartbeat-ключи, Стек §6)
+        queue:
+          type: object
+          required:
+          - depth
+          - active
+          description: глубина очереди и задачи в работе (С-14, таблица 5)
+          properties:
+            depth:
+              type: integer
+              description: заданий QUEUED
+            active:
+              type: integer
+              description: заданий RUNNING
+        disk:
+          type: object
+          required:
+          - results_bytes
+          properties:
+            results_bytes:
+              type: integer
+              description: занято под архивы — периодический обход тома results (С-14 §5)
+        metrics_today:
+          type: object
+          required:
+          - searches
+          - errors_today
+          description: суточные счётчики metrics_counters (5.4, СВ-2)
+          properties:
+            searches:
+              type: integer
+              description: поисков за сутки, включая анонимные — это статистика, не аудит (FR-63)
+            errors_today:
+              type: integer
+              description: ошибки конвейера за сутки
+    HealthStatus:
+      type: object
+      required:
+      - status
+      properties:
+        status:
+          type: string
+          enum:
+          - ok
+          - degraded
+          - down
+        version:
+          type: string
+    SearchEvent:
+      type: object
+      description: 'Событие SSE-потока поиска (С-2, таблица 6; поставщик С-10). Имя события — в поле event SSE-фрейма; состав данных по типу: accepted (search_id, kb_mode) → framework (mode, sub_questions) → block (готовый AnswerBlock) → done (used_kb_ids, elapsed_ms); сбой — failed (code, message).'
+      required:
+      - event
+      properties:
+        event:
+          type: string
+          enum:
+          - search.accepted
+          - search.framework
+          - search.block
+          - search.done
+          - search.failed
+        search_id:
+          type: string
+        kb_mode:
+          $ref: '#/components/schemas/KbMode'
+        mode:
+          type: string
+          enum:
+          - decomposed
+          - as_is
+        sub_questions:
+          type: array
+          items:
+            $ref: '#/components/schemas/SubQuestion'
+        block:
+          $ref: '#/components/schemas/AnswerBlock'
+        used_kb_ids:
+          type: array
+          items:
+            type: string
+            format: uuid
+        elapsed_ms:
+          type: integer
+        degraded:
+          type: boolean
+        degraded_reason:
+          $ref: '#/components/schemas/DecompositionFailure'
+        code:
+          type: string
+          description: машинный код ошибки для search.failed
+        message:
+          type: string
+    KbEvent:
+      type: object
+      description: 'Событие SSE-потока загрузки БЗ (С-2, таблица 6; контракт job_progress.schema.json 1.1): kb.stage (stage), kb.progress (counters), kb.file (document_id, file_name, file_status), kb.done (counters, duration_ms).'
+      required:
+      - event
+      properties:
+        event:
+          type: string
+          enum:
+          - kb.stage
+          - kb.progress
+          - kb.file
+          - kb.done
+        job_id:
+          type: string
+          format: uuid
+        stage:
+          type: string
+          enum:
+          - scan
+          - convert
+          - index
+        counters:
+          type: object
+          required:
+          - added
+          - changed
+          - removed
+          - errors
+          properties:
+            added:
+              type: integer
+            changed:
+              type: integer
+            removed:
+              type: integer
+            errors:
+              type: integer
+            skipped:
+              type: integer
+        document_id:
+          type:
+          - string
+          - 'null'
+          format: uuid
+        file_name:
+          type:
+          - string
+          - 'null'
+        file_status:
+          type: string
+          enum:
+          - added
+          - changed
+          - removed
+          - skipped
+          - error
+          - converted
+          - indexed
+        duration_ms:
+          type: integer

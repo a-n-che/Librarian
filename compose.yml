@@ -1,0 +1,197 @@
+name: librarian
+
+x-library-env: &library-env
+  LIBRARIAN_ENTRY_POINT: /entry
+  LIBRARIAN_RESULTS_DIR: /results
+  LIBRARIAN_EXTRA_SOURCE_ROOTS: ${LIBRARIAN_EXTRA_SOURCE_ROOTS:-}
+  LIBRARIAN_LOG_LEVEL: ${LIBRARIAN_LOG_LEVEL:-INFO}
+  LIBRARIAN_VALKEY_URL: redis://:${VALKEY_PASSWORD:?Generate .env with deploy/init_env.py}@valkey:6379/0
+
+x-search-env: &search-env
+  <<: *library-env
+  LIBRARIAN_DB_URL: postgresql+psycopg://librarian_runtime:${PG_RUNTIME_PASSWORD:?Generate runtime credentials with deploy/init_env.py}@postgres:5432/librarian
+  LIBRARIAN_QDRANT_URL: http://qdrant:6333
+  LIBRARIAN_OPENSEARCH_URL: http://opensearch:9200
+  LIBRARIAN_INDEX_PREFIX: ${LIBRARIAN_INDEX_PREFIX:-librarian}
+  LIBRARIAN_SECRET_KEY: ${LIBRARIAN_SECRET_KEY:?Generate .env with deploy/init_env.py}
+  LIBRARIAN_DEVICE: ${LIBRARIAN_DEVICE:-}
+  LIBRARIAN_MODEL_CACHE: /var/lib/librarian/models
+  LIBRARIAN_LLM_MODE: ${LIBRARIAN_LLM_MODE:-}
+  LIBRARIAN_LLM_URL: ${LIBRARIAN_LLM_URL:-}
+  LIBRARIAN_LLM_MODEL: ${LIBRARIAN_LLM_MODEL:-}
+  LIBRARIAN_LLM_API_KEY: ${LIBRARIAN_LLM_API_KEY:-}
+  LIBRARIAN_EMBEDDING_MODE: ${LIBRARIAN_EMBEDDING_MODE:-}
+  LIBRARIAN_EMBEDDING_URL: ${LIBRARIAN_EMBEDDING_URL:-}
+  LIBRARIAN_EMBEDDING_MODEL: ${LIBRARIAN_EMBEDDING_MODEL:-}
+  LIBRARIAN_EMBEDDING_API_KEY: ${LIBRARIAN_EMBEDDING_API_KEY:-}
+
+x-process: &process
+  init: true
+  restart: unless-stopped
+  security_opt: [no-new-privileges:true]
+  cap_drop: [ALL]
+  platform: linux/amd64
+
+x-model-build-args: &model-build-args
+  BUNDLE_SEARCH_MODELS: "${LIBRARIAN_BUNDLE_SEARCH_MODELS:-1}"
+  BUNDLE_LLM: "${LIBRARIAN_BUNDLE_LLM:-}"
+  BUNDLE_EMBEDDING: "${LIBRARIAN_BUNDLE_EMBEDDING:-}"
+
+x-entry: &entry
+  type: bind
+  source: ${LIBRARIAN_ENTRY_HOST:?Set LIBRARIAN_ENTRY_HOST to the host document directory}
+  target: /entry
+  read_only: true
+  bind:
+    create_host_path: false
+    propagation: rshared
+
+x-worker-health: &worker-health
+  test: ["CMD-SHELL", "celery -A app.jobs_worker:celery_app inspect ping -d celery@$$HOSTNAME --timeout 5"]
+  interval: 30s
+  timeout: 15s
+  retries: 3
+  start_period: 60s
+
+services:
+  librarian-app:
+    <<: *process
+    build:
+      context: .
+      target: app
+      args: *model-build-args
+    environment:
+      <<: *search-env
+      LIBRARIAN_HF_TOKEN: ${LIBRARIAN_HF_TOKEN:-}
+      LIBRARIAN_INITIAL_LLM_MODE: ${LIBRARIAN_INITIAL_LLM_MODE:-}
+      LIBRARIAN_INITIAL_LLM_MODEL: ${LIBRARIAN_INITIAL_LLM_MODEL:-}
+      LIBRARIAN_INITIAL_LLM_URL: ${LIBRARIAN_INITIAL_LLM_URL:-}
+      LIBRARIAN_INITIAL_LLM_API_KEY: ${LIBRARIAN_INITIAL_LLM_API_KEY:-}
+      LIBRARIAN_INITIAL_EMBEDDING_MODE: ${LIBRARIAN_INITIAL_EMBEDDING_MODE:-}
+      LIBRARIAN_INITIAL_EMBEDDING_MODEL: ${LIBRARIAN_INITIAL_EMBEDDING_MODEL:-}
+      LIBRARIAN_INITIAL_EMBEDDING_URL: ${LIBRARIAN_INITIAL_EMBEDDING_URL:-}
+      LIBRARIAN_INITIAL_EMBEDDING_API_KEY: ${LIBRARIAN_INITIAL_EMBEDDING_API_KEY:-}
+      LIBRARIAN_SETUP_TOKEN: ${LIBRARIAN_SETUP_TOKEN:?Generate .env with deploy/init_env.py}
+      LIBRARIAN_MIGRATION_DB_URL: postgresql+psycopg://librarian_migrator:${PG_MIGRATOR_PASSWORD:?Generate migration credentials with deploy/init_env.py}@postgres:5432/librarian
+      LIBRARIAN_PUBLIC_URL: ${LIBRARIAN_PUBLIC_URL:-}
+      LIBRARIAN_TRUSTED_PROXIES: ${LIBRARIAN_TRUSTED_PROXIES:-}
+      LIBRARIAN_RESULTS_WARN_PERCENT: ${LIBRARIAN_RESULTS_WARN_PERCENT:-90}
+    command: ["python", "-m", "app.serve"]
+    ports: ["${LIBRARIAN_HTTP_BIND:-0.0.0.0}:${LIBRARIAN_HTTP_PORT:-8000}:8000"]
+    networks: [frontend, backend]
+    volumes:
+      - *entry
+      - results:/results:ro
+      - model-data:/var/lib/librarian/models
+    healthcheck:
+      test: ["CMD", "python", "-c", "import urllib.request; urllib.request.urlopen('http://127.0.0.1:8001/health', timeout=5).close()"]
+      interval: 15s
+      timeout: 8s
+      retries: 4
+      start_period: 30s
+
+  librarian-index:
+    <<: *process
+    build:
+      context: .
+      target: index
+      args: *model-build-args
+    command: ["python", "-m", "worker_index"]
+    environment: *search-env
+    volumes: ["results:/results:ro", "model-data:/var/lib/librarian/models:ro"]
+    networks: [backend]
+    healthcheck: *worker-health
+
+  librarian-convert:
+    <<: *process
+    build: {context: ., target: convert}
+    cpus: ${LIBRARIAN_CONVERT_CPUS:-1}
+    mem_limit: ${LIBRARIAN_CONVERT_MEMORY:-6g}
+    pids_limit: 512
+    command: ["python", "-m", "worker_convert"]
+    environment: *library-env
+    networks: [worker-net]
+    volumes:
+      - *entry
+      - results:/results
+    healthcheck: *worker-health
+
+  valkey:
+    image: valkey/valkey:7-alpine
+    restart: unless-stopped
+    environment:
+      VALKEYCLI_AUTH: ${VALKEY_PASSWORD:?Generate .env with deploy/init_env.py}
+    command: ["sh", "-ec", "exec docker-entrypoint.sh valkey-server --appendonly yes --requirepass \"$$VALKEYCLI_AUTH\""]
+    networks: [backend, worker-net]
+    volumes: ["valkey-data:/data"]
+    healthcheck:
+      test: ["CMD", "valkey-cli", "ping"]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+
+  postgres:
+    image: postgres:16-alpine
+    restart: unless-stopped
+    environment:
+      POSTGRES_USER: librarian
+      POSTGRES_DB: librarian
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?Generate .env with deploy/init_env.py}
+      PG_MIGRATOR_PASSWORD: ${PG_MIGRATOR_PASSWORD:?Generate migration credentials with deploy/init_env.py}
+      PG_RUNTIME_PASSWORD: ${PG_RUNTIME_PASSWORD:?Generate runtime credentials with deploy/init_env.py}
+    volumes:
+      - pgdata:/var/lib/postgresql/data
+      - ./deploy/postgres-roles.sh:/docker-entrypoint-initdb.d/10-roles.sh:ro
+    networks: [backend]
+    healthcheck:
+      test: ["CMD", "psql", "-U", "librarian", "-d", "librarian", "-c", "SELECT 1"]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+
+  qdrant:
+    image: qdrant/qdrant:v1.12.6
+    restart: unless-stopped
+    environment:
+      QDRANT__TELEMETRY_DISABLED: "true"
+    networks: [backend]
+    volumes: ["qdrant-data:/qdrant/storage"]
+    healthcheck:
+      test: ["CMD", "bash", "-ec", "exec 3<>/dev/tcp/127.0.0.1/6333; printf 'GET /healthz HTTP/1.0\r\nHost: localhost\r\n\r\n' >&3; read -r status <&3; [[ $$status == *' 200 '* ]]"]
+      interval: 15s
+      timeout: 5s
+      retries: 5
+      start_period: 10s
+    ulimits:
+      nofile:
+        soft: 10000
+        hard: 10000
+
+  opensearch:
+    image: opensearchproject/opensearch:2.17.1
+    restart: unless-stopped
+    environment:
+      discovery.type: single-node
+      DISABLE_INSTALL_DEMO_CONFIG: "true"
+      DISABLE_SECURITY_PLUGIN: "true"
+      OPENSEARCH_JAVA_OPTS: ${OPENSEARCH_JAVA_OPTS:--Xms1g -Xmx1g}
+    networks: [backend]
+    volumes: ["os-data:/usr/share/opensearch/data"]
+    healthcheck:
+      test: ["CMD", "curl", "-fsS", "http://localhost:9200/_cluster/health?wait_for_status=yellow&timeout=3s"]
+      interval: 15s
+      timeout: 5s
+      retries: 6
+      start_period: 60s
+
+networks:
+  frontend: {}
+  backend: {}
+  worker-net: {internal: true}
+volumes:
+  model-data: {}
+  results: {}
+  pgdata: {}
+  valkey-data: {}
+  qdrant-data: {}
+  os-data: {}

@@ -1,0 +1,529 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://librarian.local/schemas/settings.schema.json",
+  "title": "Схема настроек эксплуатации",
+  "description": "Рабочие настройки сервиса. Ключи и значения хранятся в метабазе, значения по умолчанию заданы в properties.",
+  "type": "object",
+  "additionalProperties": false,
+  "properties": {
+    "models.llm.mode": {
+      "enum": [
+        "local",
+        "api",
+        "off"
+      ],
+      "default": "local",
+      "description": "режим LLM; смена на off мгновенна — поиск продолжает работать в as_is"
+    },
+    "models.llm.url": {
+      "type": [
+        "string",
+        "null"
+      ],
+      "format": "uri",
+      "default": null,
+      "description": "адрес OpenAI-совместимого сервера; обязателен (не null) при mode=api — проверяется схемой"
+    },
+    "models.llm.api_key": {
+      "type": [
+        "string",
+        "null"
+      ],
+      "default": null,
+      "description": "секрет; чтение — маской, запись — новым значением (AES-256-GCM, NFR-9)"
+    },
+    "models.llm.source": {
+      "enum": ["image", "file", "cache"],
+      "default": "image",
+      "description": "Источник локальной языковой модели: образ, смонтированный каталог или установленная версия из каталога моделей."
+    },
+    "models.llm.max_subquestions": {
+      "type": "integer",
+      "minimum": 1,
+      "default": 5,
+      "description": "лимит подвопросов; применяется ДО валидации ответа LLM: выход обрезается до этого числа, затем валидируется по decomposition.schema.json (порядок «обрезать → валидировать» зафиксирован там же)"
+    },
+    "models.llm.timeout_s": {
+      "type": "integer",
+      "minimum": 1,
+      "maximum": 9223371913,
+      "default": 8,
+      "description": "Время ожидания одного вызова LLM в секундах. Верхняя граница определяется системным тайм-аутом потоков, включая резерв на поиск, повтор SSE и округление."
+    },
+    "models.llm.use_decomposition": {
+      "type": "boolean",
+      "default": true
+    },
+    "models.llm.use_kb_pick": {
+      "type": "boolean",
+      "default": true
+    },
+    "models.llm.use_summarization": {
+      "type": "boolean",
+      "default": true
+    },
+    "models.embedding.mode": {
+      "enum": [
+        "local",
+        "api"
+      ],
+      "default": "local"
+    },
+    "models.embedding.url": {
+      "type": [
+        "string",
+        "null"
+      ],
+      "format": "uri",
+      "default": null,
+      "description": "обязателен (не null) при mode=api — проверяется схемой"
+    },
+    "models.embedding.api_key": {
+      "type": [
+        "string",
+        "null"
+      ],
+      "default": null,
+      "description": "секрет"
+    },
+    "models.embedding.model": {
+      "type": "string",
+      "default": "bge-m3",
+      "description": "кандидат Q-11; фиксация после проверки на корпусе заказчика; смена — событие глобальной переиндексации"
+    },
+    "models.embedding.source": {
+      "enum": [
+        "image",
+        "file",
+        "cache",
+        "network"
+      ],
+      "default": "image"
+    },
+    "models.embedding.device": {
+      "enum": [
+        "auto",
+        "cpu",
+        "cuda"
+      ],
+      "default": "auto"
+    },
+    "models.embedding.dim": {
+      "type": [
+        "integer",
+        "null"
+      ],
+      "readOnly": true,
+      "default": null,
+      "description": "производная загруженной модели: null до первой загрузки, затем фактическая размерность; только чтение"
+    },
+    "models.embedding.metric": {
+      "type": [
+        "string",
+        "null"
+      ],
+      "readOnly": true,
+      "default": null,
+      "description": "производная модели (косинусная); null до загрузки; только чтение"
+    },
+    "search.top_k": {
+      "type": "integer",
+      "minimum": 1,
+      "default": 10,
+      "description": "Максимальное число находок на подвопрос."
+    },
+    "search.show_first": {
+      "type": "integer",
+      "minimum": 0,
+      "default": 3,
+      "description": "Число находок, показываемых сразу. При 0 список изначально свёрнут."
+    },
+    "search.per_document_limit": {
+      "type": "integer",
+      "minimum": 1,
+      "default": 3,
+      "description": "Максимальное число находок из одного документа на подвопрос."
+    },
+    "search.rrf_k": {
+      "type": "integer",
+      "minimum": 0,
+      "default": 60,
+      "description": "Параметр слияния RRF. Вклад канала равен 1/(rrf_k+rank), ранги начинаются с 1. Сервер проверяет, что 1/(rrf_k+1) остаётся положительным числом при двойной точности."
+    },
+    "search.parent_weight": {
+      "type": "number",
+      "minimum": 0,
+      "default": 0.7,
+      "description": "Относительный вес исходного вопроса. Хотя бы один из двух весов должен быть положительным."
+    },
+    "search.refinement_weight": {
+      "type": "number",
+      "minimum": 0,
+      "default": 0.3,
+      "description": "Относительный вес уточнения. Поиск нормализует оба веса по их сумме."
+    },
+    "search.min_vector_similarity": {
+      "type": "number",
+      "minimum": -1,
+      "maximum": 1,
+      "default": 0.52,
+      "description": "Минимальное косинусное сходство запроса и фрагмента для участия векторного канала в RRF. Порог можно подобрать для используемой модели по оценкам канала в диагностике."
+    },
+    "search.vector_relative_cutoff": {
+      "type": "number",
+      "minimum": 0,
+      "maximum": 1,
+      "default": 0.8,
+      "description": "Доля от лучшего положительного косинусного сходства в доступных базах. В обычной выдаче векторный канал учитывает фрагменты не ниже этой доли. При 0 и при явном запросе ближайших результатов действует только абсолютный порог."
+    },
+    "search.threshold_found": {
+      "type": "number",
+      "default": 0.02,
+      "description": "порог статуса «найдено» НА ШКАЛЕ RRF (не 0–1!): score = Σ каналов 1/(rrf_k + rank); при k=60 максимум двух каналов ≈ 0.033, дефолт 0.02; калибруется на эталонной папке (П-04, Q-14)",
+      "minimum": 0
+    },
+    "search.threshold_partial": {
+      "type": "number",
+      "default": 0.01,
+      "description": "Порог частичного совпадения по RRF. Не выше порога найденного ответа.",
+      "minimum": 0
+    },
+    "pipeline.max_file_size_mb": {
+      "type": "integer",
+      "minimum": 0,
+      "default": 512,
+      "description": "лимит размера исходного файла; 0 — без ограничения (FR-17)"
+    },
+    "pipeline.max_unpacked_mb": {
+      "type": "integer",
+      "minimum": 0,
+      "default": 2048,
+      "description": "лимит СУММАРНОГО РАСПАКОВАННОГО объёма пакета md.zip (С-12 §2, 7.4) — защита от zip-бомбы; проверяется по оглавлению архива ДО распаковки (приёмка С-12 №7); входит в снимок настроек payload задания; 0 — без ограничения"
+    },
+    "pipeline.time_per_file_s": {
+      "type": "integer",
+      "minimum": 0,
+      "default": 600,
+      "description": "время на файл; 0 — без ограничения (FR-17)"
+    },
+    "pipeline.concurrency": {
+      "type": "integer",
+      "minimum": 0,
+      "default": 2,
+      "description": "Параллельных конвертаций на воркер. При 0 администратор не ограничивает параллелизм."
+    },
+    "pipeline.ocr_languages": {
+      "type": "array",
+      "items": {
+        "enum": [
+          "rus",
+          "eng"
+        ]
+      },
+      "minItems": 1,
+      "uniqueItems": true,
+      "default": [
+        "rus",
+        "eng"
+      ]
+    },
+    "pipeline.chunking.strategy": {
+      "type": "string",
+      "enum": [
+        "headings"
+      ],
+      "default": "headings",
+      "description": "Разбиение по заголовкам Markdown."
+    },
+    "pipeline.chunking.target_size": {
+      "type": "integer",
+      "minimum": 1,
+      "default": 1000,
+      "description": "целевой размер чанка, символов; дефолт для НОВЫХ баз; для существующих — уровень БЗ (indexing_settings)"
+    },
+    "pipeline.chunking.overlap": {
+      "type": "integer",
+      "minimum": 0,
+      "default": 100,
+      "description": "Перекрытие соседних фрагментов в символах. Меньше целевого размера фрагмента."
+    },
+    "pipeline.bad_file_policy": {
+      "type": "string",
+      "enum": [
+        "skip_and_log"
+      ],
+      "default": "skip_and_log",
+      "readOnly": true,
+      "description": "фиксированное поведение для плохих файлов (Q-18, Q-20); не редактируется"
+    },
+    "channels.vector.enabled": {
+      "type": "boolean",
+      "default": true
+    },
+    "channels.fulltext.enabled": {
+      "type": "boolean",
+      "default": true
+    },
+    "channels.fulltext.analyzers": {
+      "type": "array",
+      "items": {
+        "enum": [
+          "russian",
+          "english"
+        ]
+      },
+      "minItems": 1,
+      "uniqueItems": true,
+      "default": [
+        "russian",
+        "english"
+      ]
+    },
+    "channels.summary.enabled": {
+      "type": "boolean",
+      "default": false,
+      "description": "требует channels.vector.enabled и LLM с use_summarization — проверяется схемой"
+    },
+    "channels.summary.heading_depth": {
+      "type": "integer",
+      "minimum": 1,
+      "maximum": 6,
+      "default": 3,
+      "description": "Глубина заголовков Markdown, используемых при суммаризации (1–6)."
+    },
+    "channels.summary.length_sentences": {
+      "type": "integer",
+      "minimum": 1,
+      "default": 5
+    },
+    "channels.summary.default_for_new_kbs": {
+      "type": "boolean",
+      "default": false
+    },
+    "channels.graph.enabled": {
+      "type": "boolean",
+      "default": false,
+      "readOnly": true,
+      "description": "заблокирован до версии 2 (СВ-4); в UI не показывается"
+    },
+    "security.allow_anonymous_search": {
+      "type": "boolean",
+      "default": true,
+      "description": "глобальный выключатель поиска без входа (7.3)"
+    },
+    "security.allow_anonymous_decomposition": {
+      "type": "boolean",
+      "default": true,
+      "description": "декомпозиция анонимам; действует только вместе с allow_anonymous_search — проверяется схемой"
+    },
+    "security.session_hours": {
+      "type": "integer",
+      "minimum": 1,
+      "default": 12
+    },
+    "security.remember_days": {
+      "type": "integer",
+      "minimum": 1,
+      "default": 30
+    },
+    "security.password_min_length": {
+      "type": "integer",
+      "minimum": 1,
+      "maximum": 4294967295,
+      "default": 1,
+      "description": "Минимальная длина нового пароля в символах. 1 разрешает любой непустой пароль."
+    },
+    "security.login_max_attempts": {
+      "type": "integer",
+      "minimum": 1,
+      "maximum": 2147483647,
+      "default": 5
+    },
+    "security.login_block_minutes": {
+      "type": "integer",
+      "minimum": 1,
+      "default": 15
+    },
+    "security.allow_password_change": {
+      "type": "boolean",
+      "default": true
+    },
+    "security.audit_retention_days": {
+      "type": "integer",
+      "minimum": 1,
+      "default": 180
+    },
+    "security.history_retention_days": {
+      "type": "integer",
+      "minimum": 1,
+      "default": 180
+    },
+    "ui.default_language": {
+      "enum": [
+        "ru",
+        "en"
+      ],
+      "default": "ru"
+    },
+    "ui.language_from_browser": {
+      "type": "boolean",
+      "default": true
+    },
+    "ui.enabled_locales": {
+      "type": "array",
+      "items": {
+        "enum": [
+          "ru",
+          "en"
+        ]
+      },
+      "minItems": 1,
+      "uniqueItems": true,
+      "default": [
+        "ru",
+        "en"
+      ],
+      "description": "ui.default_language входит в список (кодовая проверка С-5)"
+    },
+    "ui.default_theme": {
+      "enum": [
+        "light",
+        "dark"
+      ],
+      "default": "light"
+    },
+    "mcp.enabled": {
+      "type": "boolean",
+      "default": true,
+      "description": "выключение закрывает /mcp (FR-51)"
+    },
+    "models.llm.model": {
+      "type": [
+        "string",
+        "null"
+      ],
+      "default": null,
+      "description": "В режиме API это имя модели сервера (пустое значение включает /models). Для локального каталога это путь, для установленной модели — репозиторий@ревизия."
+    }
+  },
+  "allOf": [
+    {
+      "$comment": "mode=api → url обязателен и не null",
+      "if": {
+        "properties": {
+          "models.llm.mode": {
+            "const": "api"
+          }
+        },
+        "required": [
+          "models.llm.mode"
+        ]
+      },
+      "then": {
+        "properties": {
+          "models.llm.url": {
+            "type": "string",
+            "format": "uri"
+          }
+        },
+        "required": [
+          "models.llm.url"
+        ]
+      }
+    },
+    {
+      "if": {
+        "properties": {
+          "models.embedding.mode": {
+            "const": "api"
+          }
+        },
+        "required": [
+          "models.embedding.mode"
+        ]
+      },
+      "then": {
+        "properties": {
+          "models.embedding.url": {
+            "type": "string",
+            "format": "uri"
+          }
+        },
+        "required": [
+          "models.embedding.url"
+        ]
+      }
+    },
+    {
+      "$comment": "суммаризации нужен векторный канал и включённая LLM",
+      "if": {
+        "properties": {
+          "channels.summary.enabled": {
+            "const": true
+          }
+        },
+        "required": [
+          "channels.summary.enabled"
+        ]
+      },
+      "then": {
+        "properties": {
+          "channels.vector.enabled": {
+            "const": true
+          },
+          "models.llm.mode": {
+            "not": {
+              "const": "off"
+            }
+          },
+          "models.llm.use_summarization": {
+            "const": true
+          }
+        },
+        "required": [
+          "channels.vector.enabled",
+          "models.llm.use_summarization"
+        ]
+      }
+    },
+    {
+      "$comment": "анонимная декомпозиция — только вместе с анонимным поиском",
+      "if": {
+        "properties": {
+          "security.allow_anonymous_decomposition": {
+            "const": true
+          }
+        },
+        "required": [
+          "security.allow_anonymous_decomposition"
+        ]
+      },
+      "then": {
+        "properties": {
+          "security.allow_anonymous_search": {
+            "const": true
+          }
+        }
+      }
+    }
+  ],
+  "$comment": "Сервер проверяет итоговые настройки после применения PATCH: хотя бы один вес поиска положителен; threshold_partial ≤ threshold_found; перекрытие меньше размера фрагмента; язык по умолчанию входит в список включённых языков.",
+  "examples": [
+    {
+      "search.top_k": 10,
+      "search.show_first": 3,
+      "search.per_document_limit": 3,
+      "search.rrf_k": 60,
+      "search.parent_weight": 0.7,
+      "search.refinement_weight": 0.3,
+      "search.min_vector_similarity": 0.52,
+      "search.vector_relative_cutoff": 0.8,
+      "search.threshold_found": 0.02,
+      "search.threshold_partial": 0.01,
+      "models.llm.mode": "local",
+      "models.llm.timeout_s": 8,
+      "pipeline.time_per_file_s": 0,
+      "pipeline.max_unpacked_mb": 2048
+    }
+  ]
+}

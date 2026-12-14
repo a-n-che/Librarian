@@ -1,0 +1,16 @@
+{
+  "base": "1.2.0",
+  "add": [
+    "app/search_terms.py",
+    "deploy/patch_runtime.py",
+    "docs/update-patch.md",
+    "scripts/build_release.py",
+    "tests/test_model_residency.py",
+    "tests/test_model_responses.py",
+    "tests/test_qwen_search_live.py",
+    "tests/test_release_patch.py",
+    "tests/test_search_relevance_live.py",
+    "tests/test_search_terms.py"
+  ],
+  "remove": []
+}

@@ -1,0 +1,142 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://librarian.local/schemas/job_progress.schema.json",
+  "title": "Событие прогресса задания (SSE kb.*)",
+  "description": "Контракт С-0 §5, поставщик С-7, потребители С-2 (SSE) и UI. Ревизия 1.1 от 02.12.2026 (сверка контрактов): различаются ЧЕТЫРЕ события по полю event (kb.stage / kb.progress / kb.file / kb.done — таблица 6 С-2), у каждого — свой обязательный состав (С-2: у kb.stage счётчиков нет, у kb.file обязателен документ и статус файла, kb.done несёт счётчики и длительность). Событие ≠ счётчики jobs.progress (те — {added, changed, removed, errors, skipped}, см. job.schema.json). Воркер конвертации публикует события через брокер → планировщик пишет счётчики в jobs.progress и pub/sub → SSE; воркер индексации пишет счётчики в метабазу напрямую и публикует события тем же контрактом. Буферизация для переподключения SSE — С-2 §3.2. Прогресс дают только задания конвейера: SCAN_KB, CONVERT_FILE, INDEX_KB, REINDEX_KB, REPROCESS_FILE, CLEANUP_INDEX_ORPHANS; CLEANUP_* прогресса в UI не дают.",
+  "type": "object",
+  "required": ["event", "job_id", "job_type", "kb_id"],
+  "additionalProperties": false,
+  "properties": {
+    "event": {
+      "enum": ["kb.stage", "kb.progress", "kb.file", "kb.done"],
+      "description": "имя SSE-события — дискриминатор обязательного состава"
+    },
+    "job_id": { "type": "string", "format": "uuid" },
+    "job_type": {
+      "enum": ["SCAN_KB", "CONVERT_FILE", "INDEX_KB", "REINDEX_KB", "REPROCESS_FILE", "CLEANUP_INDEX_ORPHANS"],
+      "description": "тип задания-источника; пример с SCAN_KB и stage=convert в ранней версии схемы был ошибочен: конвертация отдельного файла — CONVERT_FILE, у SCAN_KB стадии только scan/done"
+    },
+    "kb_id": { "type": "string", "format": "uuid" },
+    "stage": {
+      "enum": ["scan", "convert", "index"],
+      "description": "этап конвейера — для kb.stage (обязательно там) и справочно в других событиях"
+    },
+    "document_id": {
+      "type": ["string", "null"],
+      "format": "uuid",
+      "description": "для kb.file обязателен и не null — проверяется схемой"
+    },
+    "file_name": {
+      "type": ["string", "null"],
+      "description": "имя файла для kb.file (читаемая строка в UI)"
+    },
+    "file_status": {
+      "enum": ["added", "changed", "removed", "skipped", "error", "converted", "indexed"],
+      "description": "статус отдельного файла — для kb.file (обязательно там); skipped — неподдерживаемый/защищённый/повреждённый (Q-18)"
+    },
+    "counters": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "added": { "type": "integer", "minimum": 0, "description": "новые файлы/чанки прогона (FR-7)" },
+        "changed": { "type": "integer", "minimum": 0, "description": "изменённые по чексумме (FR-7)" },
+        "removed": { "type": "integer", "minimum": 0, "description": "исчезнувшие при доступном источнике (FR-8)" },
+        "errors": { "type": "integer", "minimum": 0, "description": "ошибки прогона" },
+        "skipped": { "type": "integer", "minimum": 0, "description": "пропущенные плохие файлы (Q-18)" }
+      },
+      "required": ["added", "changed", "removed", "errors"],
+      "description": "счётчики — обязательны для kb.progress и kb.done; отсутствуют в kb.stage и kb.file"
+    },
+    "duration_ms": {
+      "type": "integer",
+      "minimum": 0,
+      "description": "длительность — только в kb.done (обязательна там)"
+    },
+    "ts": { "type": "string", "format": "date-time" }
+  },
+  "allOf": [
+    {
+      "$comment": "kb.stage — этап без счётчиков",
+      "if": { "properties": { "event": { "const": "kb.stage" } }, "required": ["event"] },
+      "then": {
+        "required": ["stage"],
+        "properties": {
+          "counters": { "type": "null" },
+          "document_id": { "type": "null" },
+          "duration_ms": { "type": "null" }
+        }
+      }
+    },
+    {
+      "$comment": "kb.progress — счётчики без длительности и файла",
+      "if": { "properties": { "event": { "const": "kb.progress" } }, "required": ["event"] },
+      "then": {
+        "required": ["counters"],
+        "properties": {
+          "document_id": { "type": "null" },
+          "duration_ms": { "type": "null" }
+        }
+      }
+    },
+    {
+      "$comment": "kb.file — документ и статус файла; счётчики справочно, длительности нет",
+      "if": { "properties": { "event": { "const": "kb.file" } }, "required": ["event"] },
+      "then": {
+        "required": ["document_id", "file_status"],
+        "properties": {
+          "document_id": { "type": "string", "format": "uuid" },
+          "duration_ms": { "type": "null" }
+        }
+      }
+    },
+    {
+      "$comment": "kb.done — итог: счётчики и длительность",
+      "if": { "properties": { "event": { "const": "kb.done" } }, "required": ["event"] },
+      "then": {
+        "required": ["counters", "duration_ms"],
+        "properties": {
+          "document_id": { "type": "null" },
+          "file_status": { "enum": [null] }
+        }
+      }
+    }
+  ],
+  "examples": [
+    {
+      "event": "kb.stage",
+      "job_id": "0192f0a1-0000-7000-8000-0000000000aa",
+      "job_type": "SCAN_KB",
+      "kb_id": "0192f0a1-0000-7000-8000-00000000000a",
+      "stage": "scan",
+      "ts": "2026-12-02T09:00:01Z"
+    },
+    {
+      "event": "kb.progress",
+      "job_id": "0192f0a1-0000-7000-8000-0000000000aa",
+      "job_type": "SCAN_KB",
+      "kb_id": "0192f0a1-0000-7000-8000-00000000000a",
+      "counters": { "added": 41, "changed": 3, "removed": 1, "errors": 2, "skipped": 1 },
+      "ts": "2026-12-02T09:02:00Z"
+    },
+    {
+      "event": "kb.file",
+      "job_id": "0192f0a1-0000-7000-8000-0000000000ac",
+      "job_type": "CONVERT_FILE",
+      "kb_id": "0192f0a1-0000-7000-8000-00000000000a",
+      "document_id": "0192f0a1-0000-7000-8000-00000000000b",
+      "file_name": "Аудит в сфере закупок.pdf",
+      "file_status": "converted",
+      "stage": "convert",
+      "ts": "2026-12-02T09:00:15Z"
+    },
+    {
+      "event": "kb.done",
+      "job_id": "0192f0a1-0000-7000-8000-0000000000ab",
+      "job_type": "INDEX_KB",
+      "kb_id": "0192f0a1-0000-7000-8000-00000000000a",
+      "counters": { "added": 1240, "changed": 0, "removed": 0, "errors": 0 },
+      "duration_ms": 187000,
+      "ts": "2026-12-02T09:06:00Z"
+    }
+  ]
+}

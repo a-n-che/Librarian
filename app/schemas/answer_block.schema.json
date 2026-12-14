@@ -1,0 +1,406 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://librarian.local/schemas/answer_block.schema.json",
+  "title": "Блок ответа поиска",
+  "description": "Единый снимок результатов для REST, истории и MCP.",
+  "type": "object",
+  "required": [
+    "schema_version",
+    "mode",
+    "blocks"
+  ],
+  "additionalProperties": false,
+  "properties": {
+    "kb_mode": { "enum": ["AUTO", "ALL", "EXPLICIT"] },
+    "kb_ids": { "type": "array", "items": { "type": "string", "format": "uuid" } },
+    "schema_version": {
+      "type": "string",
+      "pattern": "^\\d+\\.\\d+\\.\\d+$",
+      "examples": [
+        "1.1.0"
+      ]
+    },
+    "mode": {
+      "type": "string",
+      "enum": [
+        "decomposed",
+        "as_is"
+      ],
+      "description": "as_is — один подвопрос, равный исходному вопросу: НОРМАЛЬНЫЙ случай без LLM, не ошибка и не деградация (декомпозиция, раздел 3); уведомление пользователю — по полю degraded, а не по mode"
+    },
+    "sub_questions": {
+      "type": "array",
+      "minItems": 1,
+      "items": {
+        "$ref": "#/$defs/sub_question"
+      }
+    },
+    "blocks": {
+      "type": "array",
+      "minItems": 1,
+      "items": {
+        "$ref": "#/$defs/block"
+      }
+    },
+    "used_kb_ids": {
+      "type": "array",
+      "items": {
+        "type": "string",
+        "format": "uuid"
+      },
+      "description": "перечень использованных БЗ выводится в ответе (FR-32, режим AUTO)"
+    },
+    "elapsed_ms": {
+      "type": "integer",
+      "minimum": 0
+    },
+    "degraded": {
+      "type": "boolean",
+      "description": "true — работали без LLM, когда должна была быть декомпозиция (выключена/таймаут/сбой): только для этого уведомления (FR-31); as_is при mode=off по умолчанию — не деградация"
+    },
+    "degraded_reason": {
+      "enum": ["invalid_response", "timeout", "unavailable", "context_length"],
+      "description": "Причина перехода к поиску по исходному вопросу при ошибке декомпозиции."
+    },
+    "show_first": {
+      "type": "integer",
+      "minimum": 0
+    }
+  },
+  "allOf": [
+    {
+      "$comment": "as_is — ровно один блок",
+      "if": {
+        "properties": {
+          "mode": {
+            "const": "as_is"
+          }
+        },
+        "required": [
+          "mode"
+        ]
+      },
+      "then": {
+        "properties": {
+          "blocks": {
+            "minItems": 1,
+            "maxItems": 1
+          }
+        }
+      }
+    },
+    {
+      "$comment": "статус связан с находками: found ⇒ находки есть; not_found ⇒ пусто",
+      "if": {
+        "properties": {
+          "blocks": {
+            "type": "array"
+          }
+        },
+        "required": [
+          "blocks"
+        ]
+      },
+      "then": {
+        "properties": {
+          "blocks": {
+            "items": {
+              "allOf": [
+                {
+                  "if": {
+                    "properties": {
+                      "status": {
+                        "const": "found"
+                      }
+                    },
+                    "required": [
+                      "status"
+                    ]
+                  },
+                  "then": {
+                    "properties": {
+                      "findings": {
+                        "minItems": 1
+                      }
+                    }
+                  }
+                },
+                {
+                  "if": {
+                    "properties": {
+                      "status": {
+                        "const": "not_found"
+                      }
+                    },
+                    "required": [
+                      "status"
+                    ]
+                  },
+                  "then": {
+                    "properties": {
+                      "findings": {
+                        "maxItems": 0
+                      }
+                    }
+                  }
+                }
+              ]
+            }
+          }
+        }
+      }
+    }
+  ],
+  "$defs": {
+    "sub_question": {
+      "type": "object",
+      "required": [
+        "id",
+        "type",
+        "text"
+      ],
+      "additionalProperties": false,
+      "properties": {
+        "id": {
+          "type": "string",
+          "pattern": "^q[1-9][0-9]*$",
+          "description": "ключ для правки и повторного поиска блока"
+        },
+        "type": {
+          "enum": [
+            "independent",
+            "refinement"
+          ]
+        },
+        "parent": {
+          "type": [
+            "string",
+            "null"
+          ],
+          "description": "идентификатор родителя — только у уточняющего; уточняющий без родителя или с несуществующим родителем — ошибка валидации, откат к as_is"
+        },
+        "text": {
+          "type": "string",
+          "minLength": 1
+        },
+        "original_text": {
+          "type": "string",
+          "description": "Формулировка подвопроса до первой правки."
+        },
+        "search_hint": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          },
+          "description": "Синонимы и типовые формулировки для поиска."
+        },
+        "kb_hints": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          },
+          "description": "подсказки баз по описаниям; заполняются только в режиме AUTO (FR-32), при ручном выборе игнорируются; сервер фильтрует по доступным принципалу базам"
+        }
+      }
+    },
+    "block": {
+      "type": "object",
+      "required": [
+        "sub_question_id",
+        "status",
+        "findings"
+      ],
+      "additionalProperties": false,
+      "properties": {
+        "sub_question_id": {
+          "type": "string",
+          "pattern": "^q[1-9][0-9]*$",
+          "description": "идентификатор НЕЗАВИСИМОГО подвопроса: блок родителя; уточняющий своего блока не получает (С-10, таблица 6). Блоков с несуществующим в sub_questions идентификатором, дублей sub_question_id и блоков для уточняющих — нет (кодовая проверка С-10: referential integrity в JSON Schema невыразима)"
+        },
+        "status": {
+          "enum": [
+            "found",
+            "partial",
+            "not_found"
+          ],
+          "description": "машинные имена (решение ТЗ бэкенда, дыра №3): найдено / найдено частично / не найдено; пороги — search.threshold_found / threshold_partial на шкале RRF (П-04)"
+        },
+        "findings": {
+          "type": "array",
+          "description": "Число находок задают search.top_k и search.per_document_limit.",
+          "items": {
+            "$ref": "#/$defs/finding"
+          }
+        },
+        "refinement_note": {
+          "type": [
+            "string",
+            "null"
+          ],
+          "description": "пустое уточнение: блок остаётся по родителю с пометкой «уточнение не найдено»"
+        }
+      }
+    },
+    "finding": {
+      "type": "object",
+      "required": [
+        "chunk_id",
+        "document_id",
+        "kb_id",
+        "document_name",
+        "kb_name",
+        "available",
+        "fragment",
+        "score",
+        "links"
+      ],
+      "additionalProperties": false,
+      "properties": {
+        "chunk_id": {
+          "type": "string",
+          "format": "uuid",
+          "description": "chunks.id — он же точка Qdrant и документ OpenSearch (6.3); UUIDv7"
+        },
+        "document_id": {
+          "type": "string",
+          "format": "uuid"
+        },
+        "kb_id": {
+          "type": "string",
+          "format": "uuid"
+        },
+        "document_name": {
+          "type": [
+            "string",
+            "null"
+          ],
+          "description": "D-05: имя файла на момент поиска — снимок; после удаления документа имя восстанавливается из снимка, а не из метабазы (строки уже нет)"
+        },
+        "kb_name": {
+          "type": [
+            "string",
+            "null"
+          ],
+          "description": "D-05: имя базы на момент поиска — снимок"
+        },
+        "available": {
+          "type": "boolean",
+          "description": "D-05: false — документ удалён или БЗ недоступна: блок приглушён, links скрыты (объект с null-полями); true при живом документе"
+        },
+        "fragment": {
+          "type": "string",
+          "description": "текст чанка (мастер-текст из метабазы); совпадения со словами вопроса подсвечивает UI"
+        },
+        "heading_chain": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          },
+          "description": "цепочка заголовков #, ##, ### от корня документа до раздела"
+        },
+        "score": {
+          "type": "number",
+          "exclusiveMinimum": 0,
+          "description": "RRF по каналам. Баллы родителя и уточнений объединяются по относительным весам."
+        },
+        "also_in_sub_question_id": {
+          "type": [
+            "string",
+            "null"
+          ],
+          "pattern": "^q[1-9][0-9]*$",
+          "description": "чанк в нескольких блоках остаётся в каждом с пометкой «найдено также по подвопросу N»"
+        },
+        "kb_updating": {
+          "type": "boolean",
+          "description": "находка из БЗ в состоянии конвейера: «база обновляется, результат может быть неполным» (FR-34)"
+        },
+        "links": {
+          "type": "object",
+          "additionalProperties": false,
+          "properties": {
+            "source": {
+              "type": [
+                "string",
+                "null"
+              ],
+              "description": "GET /api/documents/{id}/source; null при available=false"
+            },
+            "md": {
+              "type": [
+                "string",
+                "null"
+              ],
+              "description": "GET /api/documents/md/{id}/; null при available=false"
+            },
+            "anchor": {
+              "type": [
+                "string",
+                "null"
+              ],
+              "pattern": "^#chunk-[1-9][0-9]*$|^$",
+              "description": "якорь чанка (FR-40); null при available=false"
+            }
+          },
+          "description": "ОБЯЗАТЕЛЬНОЕ поле-объект; «скрыто» = все значения null (D-05) — отличается от «не передали»"
+        }
+      }
+    }
+  },
+  "$comment": "Кодовые проверки С-10 после структурной валидации (в JSON Schema невыразимы): (1) каждый блок ссылается на существующий независимый подвопрос, дублей sub_question_id нет; (2) блоки есть у всех независимых подвопросов; (3) parent каждого уточняющего существует и независимый. Нарушение — внутренняя ошибка сборки, не ответ клиенту. Тип записи «суммаризация» — служебный, находки этим признаком в интерфейсе не помечаются (решение от 02.12.2026, FR-23 в ред. 1.6; ревизия С-10).",
+  "examples": [
+    {
+      "schema_version": "1.1.0",
+      "mode": "as_is",
+      "sub_questions": [
+        {
+          "id": "q1",
+          "type": "independent",
+          "parent": null,
+          "text": "В какой срок сдаётся квартальный отчёт",
+          "search_hint": [
+            "срок предоставления отчётности",
+            "отчётный период"
+          ],
+          "kb_hints": []
+        }
+      ],
+      "blocks": [
+        {
+          "sub_question_id": "q1",
+          "status": "found",
+          "findings": [
+            {
+              "chunk_id": "0192f0a1-0000-7000-8000-0000000000c1",
+              "document_id": "0192f0a1-0000-7000-8000-0000000000b1",
+              "kb_id": "0192f0a1-0000-7000-8000-0000000000a1",
+              "document_name": "Аудит в сфере закупок.pdf",
+              "kb_name": "Стандарты",
+              "available": true,
+              "fragment": "Отчёт сдаётся не позднее 15 числа месяца, следующего…",
+              "heading_chain": [
+                "Стандарты",
+                "3. Порядок",
+                "3.2 Сроки"
+              ],
+              "score": 0.0246,
+              "also_in_sub_question_id": null,
+              "kb_updating": false,
+              "links": {
+                "source": "/api/documents/0192f0a1-0000-7000-8000-0000000000b1/source",
+                "md": "/api/documents/md/0192f0a1-0000-7000-8000-0000000000b1/",
+                "anchor": "#chunk-12"
+              }
+            }
+          ],
+          "refinement_note": null
+        }
+      ],
+      "used_kb_ids": [
+        "0192f0a1-0000-7000-8000-0000000000a1"
+      ],
+      "elapsed_ms": 4300,
+      "degraded": false
+    }
+  ]
+}

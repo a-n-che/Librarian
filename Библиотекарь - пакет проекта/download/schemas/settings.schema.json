@@ -1,0 +1,303 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://librarian.local/schemas/settings.schema.json",
+  "title": "Схема настроек эксплуатации",
+  "description": "Контракт С-0 §5, поставщик С-5, потребители — все модули. Объект «ключ → значение» построчно: ключи вида models.llm.mode, значения — jsonb в таблице settings. Дефолты устанавливаются кодом: пустая таблица = полный набор дефолтов, сид не нужен (С-5 §1.1). Чтение по цепочке «запись в settings → дефолт из кода». PATCH /api/admin/settings валидируется ЭТОЙ схемой целиком до записи: неизвестный ключ или неверный тип — 422 без записи. Секреты читаются маской, пишутся новым значением. Ревизия 1.1 от 02.12.2026 (сверка контрактов): ключи перечислены в properties (рабочая карта, additionalProperties: false); добавлен pipeline.max_unpacked_mb (лимит распакованного объёма, С-12 §2); пороги переведены на шкалу RRF (С-10 §4: score = Σ 1/(rrf_k + rank), при k=60 и двух каналах максимум 2/61 ≈ 0.033); search.top_k/show_first/per_document_limit ограничены десятью («топ-10», П-04); models.llm.timeout_s — 8 с по умолчанию, укладывается в бюджет поиска 10 с (NFR-2, Q-13); лимита страниц нет, 0 в лимитах = без ограничения (FR-17 ред. 1.6).",
+  "type": "object",
+  "additionalProperties": false,
+  "properties": {
+    "models.llm.mode": {
+      "enum": ["local", "api", "off"],
+      "default": "local",
+      "description": "режим LLM; смена на off мгновенна — поиск продолжает работать в as_is"
+    },
+    "models.llm.url": {
+      "type": ["string", "null"],
+      "format": "uri",
+      "default": null,
+      "description": "адрес OpenAI-совместимого сервера; обязателен (не null) при mode=api — проверяется схемой"
+    },
+    "models.llm.api_key": {
+      "type": ["string", "null"],
+      "default": null,
+      "description": "секрет; чтение — маской, запись — новым значением (AES-256-GCM, NFR-9)"
+    },
+    "models.llm.max_subquestions": {
+      "type": "integer",
+      "minimum": 1,
+      "maximum": 5,
+      "default": 5,
+      "description": "лимит подвопросов; применяется ДО валидации ответа LLM: выход обрезается до этого числа, затем валидируется по decomposition.schema.json (порядок «обрезать → валидировать» зафиксирован там же)"
+    },
+    "models.llm.timeout_s": {
+      "type": "integer",
+      "minimum": 1,
+      "maximum": 10,
+      "default": 8,
+      "description": "таймаут одного вызова LLM; укладывается в бюджет поиска 10 с (NFR-2, Q-13) с запасом на каналы и сборку; превышение — откат к as_is"
+    },
+    "models.llm.use_decomposition": { "type": "boolean", "default": true },
+    "models.llm.use_kb_pick": { "type": "boolean", "default": true },
+    "models.llm.use_summarization": { "type": "boolean", "default": true },
+
+    "models.embedding.mode": { "enum": ["local", "api"], "default": "local" },
+    "models.embedding.url": {
+      "type": ["string", "null"],
+      "format": "uri",
+      "default": null,
+      "description": "обязателен (не null) при mode=api — проверяется схемой"
+    },
+    "models.embedding.api_key": { "type": ["string", "null"], "default": null, "description": "секрет" },
+    "models.embedding.model": {
+      "type": "string",
+      "default": "bge-m3",
+      "description": "кандидат Q-11; фиксация после проверки на корпусе заказчика; смена — событие глобальной переиндексации"
+    },
+    "models.embedding.source": { "enum": ["image", "file", "network"], "default": "image" },
+    "models.embedding.device": { "enum": ["auto", "cpu", "cuda"], "default": "auto" },
+    "models.embedding.dim": {
+      "type": ["integer", "null"],
+      "readOnly": true,
+      "default": null,
+      "description": "производная загруженной модели: null до первой загрузки, затем фактическая размерность; только чтение"
+    },
+    "models.embedding.metric": {
+      "type": ["string", "null"],
+      "readOnly": true,
+      "default": null,
+      "description": "производная модели (косинусная); null до загрузки; только чтение"
+    },
+
+    "search.top_k": {
+      "type": "integer",
+      "minimum": 1,
+      "maximum": 10,
+      "default": 10,
+      "description": "находок на блок; потолок 10 — «топ-10» из П-04 и UI 5.4; повышение потолка — вместе с ревизией UI и answer_block"
+    },
+    "search.show_first": {
+      "type": "integer",
+      "minimum": 1,
+      "maximum": 10,
+      "default": 3,
+      "description": "показываются сразу, остаток — «ещё N»; ≤ search.top_k (кодовая проверка С-5)"
+    },
+    "search.per_document_limit": {
+      "type": "integer",
+      "minimum": 1,
+      "maximum": 10,
+      "default": 3,
+      "description": "максимум находок из одного документа в блоке (6.7); ≤ search.top_k (кодовая проверка С-5)"
+    },
+    "search.rrf_k": {
+      "type": "integer",
+      "minimum": 1,
+      "maximum": 200,
+      "default": 60,
+      "description": "параметр слияния RRF; задаёт шкалу порогов: максимум балла при двух каналах 2/(rrf_k+1)"
+    },
+    "search.parent_weight": {
+      "type": "number",
+      "minimum": 0,
+      "maximum": 1,
+      "default": 0.7,
+      "description": "вес родителя в балле уточнения; parent_weight + refinement_weight = 1 (кодовая проверка С-5)"
+    },
+    "search.refinement_weight": {
+      "type": "number",
+      "minimum": 0,
+      "maximum": 1,
+      "default": 0.3,
+      "description": "вес уточнения; сумма с parent_weight = 1"
+    },
+    "search.threshold_found": {
+      "type": "number",
+      "exclusiveMinimum": 0,
+      "maximum": 0.067,
+      "default": 0.02,
+      "description": "порог статуса «найдено» НА ШКАЛЕ RRF (не 0–1!): score = Σ каналов 1/(rrf_k + rank); при k=60 максимум двух каналов ≈ 0.033, дефолт 0.02; калибруется на эталонной папке (П-04, Q-14)"
+    },
+    "search.threshold_partial": {
+      "type": "number",
+      "exclusiveMinimum": 0,
+      "maximum": 0.067,
+      "default": 0.01,
+      "description": "порог «найдено частично» на той же шкале RRF; строго меньше threshold_found (кодовая проверка С-5)"
+    },
+
+    "pipeline.max_file_size_mb": {
+      "type": "integer",
+      "minimum": 0,
+      "maximum": 10240,
+      "default": 512,
+      "description": "лимит размера исходного файла; 0 — без ограничения (FR-17)"
+    },
+    "pipeline.max_unpacked_mb": {
+      "type": "integer",
+      "minimum": 0,
+      "maximum": 10240,
+      "default": 2048,
+      "description": "лимит СУММАРНОГО РАСПАКОВАННОГО объёма пакета md.zip (С-12 §2, 7.4) — защита от zip-бомбы; проверяется по оглавлению архива ДО распаковки (приёмка С-12 №7); входит в снимок настроек payload задания; 0 — без ограничения"
+    },
+    "pipeline.time_per_file_s": {
+      "type": "integer",
+      "minimum": 0,
+      "maximum": 86400,
+      "default": 600,
+      "description": "время на файл; 0 — без ограничения (FR-17)"
+    },
+    "pipeline.concurrency": {
+      "type": "integer",
+      "minimum": 1,
+      "maximum": 16,
+      "default": 2,
+      "description": "параллельных конвертаций на воркера; число воркеров — репликами Compose"
+    },
+    "pipeline.ocr_languages": {
+      "type": "array",
+      "items": { "enum": ["rus", "eng"] },
+      "minItems": 1,
+      "uniqueItems": true,
+      "default": ["rus", "eng"]
+    },
+    "pipeline.chunking.strategy": {
+      "type": "string",
+      "enum": ["headings"],
+      "default": "headings",
+      "description": "разбиение по заголовкам #, ##, ### (Q-16)"
+    },
+    "pipeline.chunking.target_size": {
+      "type": "integer",
+      "minimum": 200,
+      "maximum": 8000,
+      "default": 1000,
+      "description": "целевой размер чанка, символов; дефолт для НОВЫХ баз; для существующих — уровень БЗ (indexing_settings)"
+    },
+    "pipeline.chunking.overlap": {
+      "type": "integer",
+      "minimum": 0,
+      "maximum": 1000,
+      "default": 100,
+      "description": "перекрытие при расщеплении сверх target_size"
+    },
+    "pipeline.bad_file_policy": {
+      "type": "string",
+      "enum": ["skip_and_log"],
+      "default": "skip_and_log",
+      "readOnly": true,
+      "description": "фиксированное поведение для плохих файлов (Q-18, Q-20); не редактируется"
+    },
+
+    "channels.vector.enabled": { "type": "boolean", "default": true },
+    "channels.fulltext.enabled": { "type": "boolean", "default": true },
+    "channels.fulltext.analyzers": {
+      "type": "array",
+      "items": { "enum": ["russian", "english"] },
+      "minItems": 1,
+      "uniqueItems": true,
+      "default": ["russian", "english"]
+    },
+    "channels.summary.enabled": {
+      "type": "boolean",
+      "default": false,
+      "description": "требует channels.vector.enabled и LLM с use_summarization — проверяется схемой"
+    },
+    "channels.summary.heading_depth": {
+      "type": "integer",
+      "minimum": 1,
+      "maximum": 3,
+      "default": 3,
+      "description": "уровень раздела для суммаризации (#/##/###)"
+    },
+    "channels.summary.length_sentences": {
+      "type": "integer",
+      "minimum": 1,
+      "maximum": 20,
+      "default": 5
+    },
+    "channels.summary.default_for_new_kbs": { "type": "boolean", "default": false },
+    "channels.graph.enabled": {
+      "type": "boolean",
+      "default": false,
+      "readOnly": true,
+      "description": "заблокирован до версии 2 (СВ-4); в UI не показывается"
+    },
+
+    "security.allow_anonymous_search": {
+      "type": "boolean",
+      "default": true,
+      "description": "глобальный выключатель поиска без входа (7.3)"
+    },
+    "security.allow_anonymous_decomposition": {
+      "type": "boolean",
+      "default": true,
+      "description": "декомпозиция анонимам; действует только вместе с allow_anonymous_search — проверяется схемой"
+    },
+    "security.session_hours": { "type": "integer", "minimum": 1, "maximum": 168, "default": 12 },
+    "security.remember_days": { "type": "integer", "minimum": 1, "maximum": 365, "default": 30 },
+    "security.password_min_length": { "type": "integer", "minimum": 8, "maximum": 128, "default": 8 },
+    "security.login_max_attempts": { "type": "integer", "minimum": 1, "maximum": 20, "default": 5 },
+    "security.login_block_minutes": { "type": "integer", "minimum": 1, "maximum": 1440, "default": 15 },
+    "security.allow_password_change": { "type": "boolean", "default": true },
+    "security.audit_retention_days": { "type": "integer", "minimum": 30, "maximum": 3650, "default": 180 },
+    "security.history_retention_days": { "type": "integer", "minimum": 30, "maximum": 3650, "default": 180 },
+
+    "ui.default_language": { "enum": ["ru", "en"], "default": "ru" },
+    "ui.language_from_browser": { "type": "boolean", "default": true },
+    "ui.enabled_locales": {
+      "type": "array",
+      "items": { "enum": ["ru", "en"] },
+      "minItems": 1,
+      "uniqueItems": true,
+      "default": ["ru", "en"],
+      "description": "ui.default_language входит в список (кодовая проверка С-5)"
+    },
+    "ui.default_theme": { "enum": ["light", "dark"], "default": "light" },
+    "mcp.enabled": { "type": "boolean", "default": true, "description": "выключение закрывает /mcp (FR-51)" }
+  },
+  "allOf": [
+    {
+      "$comment": "mode=api → url обязателен и не null",
+      "if": { "properties": { "models.llm.mode": { "const": "api" } }, "required": ["models.llm.mode"] },
+      "then": { "properties": { "models.llm.url": { "type": "string", "format": "uri" } }, "required": ["models.llm.url"] }
+    },
+    {
+      "if": { "properties": { "models.embedding.mode": { "const": "api" } }, "required": ["models.embedding.mode"] },
+      "then": { "properties": { "models.embedding.url": { "type": "string", "format": "uri" } }, "required": ["models.embedding.url"] }
+    },
+    {
+      "$comment": "суммаризации нужен векторный канал и включённая LLM",
+      "if": { "properties": { "channels.summary.enabled": { "const": true } }, "required": ["channels.summary.enabled"] },
+      "then": {
+        "properties": {
+          "channels.vector.enabled": { "const": true },
+          "models.llm.mode": { "not": { "const": "off" } },
+          "models.llm.use_summarization": { "const": true }
+        },
+        "required": ["channels.vector.enabled", "models.llm.use_summarization"]
+      }
+    },
+    {
+      "$comment": "анонимная декомпозиция — только вместе с анонимным поиском",
+      "if": { "properties": { "security.allow_anonymous_decomposition": { "const": true } }, "required": ["security.allow_anonymous_decomposition"] },
+      "then": { "properties": { "security.allow_anonymous_search": { "const": true } } }
+    }
+  ],
+  "$comment": "Пять кросс-ключевых правил, не выразимых в JSON Schema 2020-12 (нет ссылок между значениями), реализует сервер С-5 кодом после структурной валидации: (1) search.parent_weight + search.refinement_weight = 1 (допуск 0.001); (2) search.show_first ≤ search.top_k; (3) search.per_document_limit ≤ search.top_k; (4) search.threshold_partial < search.threshold_found; (5) ui.default_language ∈ ui.enabled_locales. Нарушение — 422 со списком конфликтующих ключей (приёмка С-5 №3).",
+  "examples": [
+    {
+      "search.top_k": 10,
+      "search.show_first": 3,
+      "search.per_document_limit": 3,
+      "search.rrf_k": 60,
+      "search.parent_weight": 0.7,
+      "search.refinement_weight": 0.3,
+      "search.threshold_found": 0.02,
+      "search.threshold_partial": 0.01,
+      "models.llm.mode": "local",
+      "models.llm.timeout_s": 8,
+      "pipeline.time_per_file_s": 0,
+      "pipeline.max_unpacked_mb": 2048
+    }
+  ]
+}

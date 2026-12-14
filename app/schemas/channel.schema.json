@@ -1,0 +1,266 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://librarian.local/schemas/channel.schema.json",
+  "title": "Канал индексации",
+  "description": "Контракт С-0 §5 (общий пакет каналов): записи — С-9, чтение — С-10. Интерфейс спроектирован по двум живым реализациям — векторная (Qdrant) и полнотекстовая (OpenSearch), обе обязательны в первой версии; графовая — версия 2 (СВ-4), добавляется реализацией без правки ядра. Поиск никогда не обращается к движкам напрямую — только через этот интерфейс (С-0 §7).",
+  "type": "object",
+  "required": [
+    "channel",
+    "op"
+  ],
+  "additionalProperties": false,
+  "properties": {
+    "channel": {
+      "enum": [
+        "vector",
+        "fulltext"
+      ],
+      "description": "vector — Qdrant (косинусная метрика; summary-записи только здесь), fulltext — OpenSearch (BM25, анализаторы rus+eng; summary не индексируется). graph — версия 2, вне схемы"
+    },
+    "op": {
+      "enum": [
+        "put",
+        "delete",
+        "search"
+      ]
+    },
+    "put": {
+      "$ref": "#/$defs/put",
+      "description": "используется при op=put"
+    },
+    "delete": {
+      "$ref": "#/$defs/delete",
+      "description": "используется при op=delete"
+    },
+    "search": {
+      "$ref": "#/$defs/search",
+      "description": "используется при op=search"
+    }
+  },
+  "$defs": {
+    "record": {
+      "type": "object",
+      "required": [
+        "chunk_id",
+        "kb_id",
+        "document_id",
+        "record_type"
+      ],
+      "additionalProperties": false,
+      "description": "запись канала: (id, текст, тип, владелец)",
+      "properties": {
+        "chunk_id": {
+          "type": "string",
+          "format": "uuid",
+          "description": "chunks.id (UUIDv7) — он же идентификатор точки Qdrant и документа OpenSearch (6.3)"
+        },
+        "kb_id": {
+          "type": "string",
+          "format": "uuid"
+        },
+        "document_id": {
+          "type": "string",
+          "format": "uuid"
+        },
+        "record_type": {
+          "enum": [
+            "TEXT",
+            "SUMMARY"
+          ],
+          "description": "TEXT — текст чанка; SUMMARY — суммаризация раздела (FR-23); в fulltext-канал SUMMARY не пишется"
+        },
+        "text": {
+          "type": "string",
+          "description": "текст для индексации: в vector-канале не хранится (только вектор и ссылка), в fulltext — поле text с анализаторами"
+        },
+        "summary_level": {
+          "type": [
+            "integer",
+            "null"
+          ],
+          "minimum": 1,
+          "maximum": 6,
+          "description": "уровень раздела — только у SUMMARY (глубина channels.summary.heading_depth)"
+        },
+        "seq": {
+          "type": "integer",
+          "minimum": 1,
+          "description": "номер чанка в документе; якорь #chunk-N (FR-40)"
+        },
+        "heading_chain": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          },
+          "description": "цепочка заголовков до раздела"
+        }
+      }
+    },
+    "put": {
+      "type": "object",
+      "required": [
+        "records"
+      ],
+      "properties": {
+        "records": {
+          "type": "array",
+          "minItems": 1,
+          "items": {
+            "$ref": "#/$defs/record"
+          },
+          "description": "батч записей; векторный канал векторизует тексты батчем через С-11, upsert по chunk_id — идемпотентно"
+        }
+      }
+    },
+    "delete": {
+      "type": "object",
+      "description": "фильтр по БЗ или документу; прогон индексации начинается с очистки точек БЗ — повтор после сбоя не порождает дублей (FR-15)",
+      "properties": {
+        "kb_id": {
+          "type": [
+            "string",
+            "null"
+          ],
+          "format": "uuid"
+        },
+        "document_id": {
+          "type": [
+            "string",
+            "null"
+          ],
+          "format": "uuid"
+        },
+        "record_type": {
+          "enum": [
+            "TEXT",
+            "SUMMARY",
+            null
+          ]
+        }
+      },
+      "anyOf": [
+        {
+          "required": [
+            "kb_id"
+          ]
+        },
+        {
+          "required": [
+            "document_id"
+          ]
+        }
+      ]
+    },
+    "search": {
+      "type": "object",
+      "required": [
+        "top_k"
+      ],
+      "properties": {
+        "text": {
+          "type": [
+            "string",
+            "null"
+          ],
+          "description": "текст запроса: для vector — векторизуется приложением заранее; для fulltext — сам запрос BM25"
+        },
+        "vector": {
+          "type": [
+            "array",
+            "null"
+          ],
+          "items": {
+            "type": "number"
+          },
+          "description": "вектор запроса (эмбеддинг вопроса); хотя бы одно из text/vector обязательно"
+        },
+        "kb_ids": {
+          "type": "array",
+          "minItems": 1,
+          "items": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "description": "фильтр по БЗ — применяется всегда (FR-35); поиск по всем индексам без фильтра невозможен"
+        },
+        "record_types": {
+          "type": "array",
+          "items": {
+            "enum": [
+              "TEXT",
+              "SUMMARY"
+            ]
+          },
+          "description": "фильтр по типу записи (FR-35); отсутствие — оба типа"
+        },
+        "top_k": {
+          "type": "integer",
+          "minimum": 1,
+          "description": "размер выдачи; потребитель передаёт search.top_k"
+        }
+      },
+      "anyOf": [
+        {
+          "required": [
+            "text"
+          ]
+        },
+        {
+          "required": [
+            "vector"
+          ]
+        }
+      ]
+    },
+    "search_result": {
+      "type": "object",
+      "description": "ранжированный список идентификаторов с баллами",
+      "required": [
+        "items"
+      ],
+      "properties": {
+        "items": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "required": [
+              "chunk_id",
+              "score"
+            ],
+            "additionalProperties": false,
+            "properties": {
+              "chunk_id": {
+                "type": "string",
+                "format": "uuid"
+              },
+              "score": {
+                "type": "number",
+                "description": "балл канала (raw); слияние и взвешивание — в С-10 (RRF, П-02)"
+              }
+            }
+          }
+        }
+      }
+    }
+  },
+  "examples": [
+    {
+      "channel": "vector",
+      "op": "search",
+      "search": {
+        "vector": [
+          0.012,
+          -0.034
+        ],
+        "kb_ids": [
+          "0192f0a1-0000-7000-8000-00000000000a"
+        ],
+        "record_types": [
+          "TEXT",
+          "SUMMARY"
+        ],
+        "top_k": 10
+      }
+    }
+  ]
+}

@@ -1,0 +1,8 @@
+-r core.in
+qdrant-client==1.12.2
+opensearch-py==2.8.*
+transformers==4.46.3
+accelerate==1.1.1
+openai==1.55.3
+sentencepiece>=0.2,<0.3
+numpy<2

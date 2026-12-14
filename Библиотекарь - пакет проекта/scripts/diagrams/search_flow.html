@@ -1,0 +1,89 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+<meta charset="UTF-8">
+<style>
+  * { margin: 0; padding: 0; box-sizing: border-box; }
+  :root {
+    --text: #111827; --text-sub: #6B7280; --border: #E5E7EB; --connector: #94A3B8;
+  }
+  body {
+    font-family: 'Liberation Sans', 'DejaVu Sans', 'PT Sans', sans-serif;
+    background: #FFFFFF; color: var(--text); -webkit-font-smoothing: antialiased;
+  }
+  #root { width: fit-content; min-width: 820px; max-width: 880px; margin: 0 auto; padding: 42px 40px; background: #FFFFFF; }
+
+  .flow-title { font-size: 24px; font-weight: 700; color: #1E293B; text-align: center; margin-bottom: 6px; }
+  .flow-subtitle { font-size: 13.5px; color: var(--text-sub); text-align: center; margin-bottom: 28px; }
+
+  .phase-group { background: #F8FAFC; border-radius: 12px; padding: 18px 20px; }
+  .phase-title { font-size: 19px; font-weight: 700; padding: 8px 14px; border-radius: 8px; margin-bottom: 14px; }
+  .phase-steps { display: flex; flex-direction: column; gap: 9px; padding-left: 10px; }
+  .phase-step {
+    font-size: 15.5px; color: var(--text); padding: 9px 14px; background: #FFFFFF;
+    border-radius: 7px; border: 1px solid var(--border); line-height: 1.45;
+  }
+  .phase-step .step-num {
+    display: inline-block; width: 24px; height: 24px; line-height: 24px; text-align: center;
+    border-radius: 50%; font-size: 13px; font-weight: 700; margin-right: 9px;
+  }
+  .phase-step .note { color: var(--text-sub); font-size: 13px; }
+
+  .arrow-row { text-align: center; color: var(--connector); font-size: 24px; margin: 7px 0; line-height: 1; }
+
+  /* Схема A: сине-серая прогрессия (4 фазы) */
+  .phase-1 .phase-title { background: #F0F4F8; color: #334155; border-left: 4px solid #64748B; }
+  .phase-1 .step-num { background: #E2E8F0; color: #475569; }
+  .phase-2 .phase-title { background: #E8EDF2; color: #1E3A5F; border-left: 4px solid #5B7A99; }
+  .phase-2 .step-num { background: #DBEAFE; color: #1E3A5F; }
+  .phase-3 .phase-title { background: #E0E7EF; color: #1E3050; border-left: 4px solid #4A6B8A; }
+  .phase-3 .step-num { background: #D0D9E4; color: #1E3050; }
+  .phase-4 .phase-title { background: #D8E0EA; color: #172540; border-left: 4px solid #3A5C7A; }
+  .phase-4 .step-num { background: #C7D2E0; color: #172540; }
+</style>
+</head>
+<body>
+<div id="root">
+  <div class="flow-title">Поток выполнения поиска</div>
+  <div class="flow-subtitle">Обработка вопроса пользователя от ввода до формирования блоков ответа</div>
+
+  <div class="phase-group phase-1">
+    <div class="phase-title">Шаг 1. Запрос пользователя</div>
+    <div class="phase-steps">
+      <div class="phase-step"><span class="step-num">1</span>Вопрос в свободной форме в веб-интерфейсе, через REST API или MCP</div>
+      <div class="phase-step"><span class="step-num">2</span>Выбор баз знаний: 0&#8230;n <span class="note">(0 = все доступные пользователю)</span></div>
+      <div class="phase-step"><span class="step-num">3</span>Проверка прав доступа к выбранным базам знаний</div>
+    </div>
+  </div>
+  <div class="arrow-row">&#8595;</div>
+
+  <div class="phase-group phase-2">
+    <div class="phase-title">Шаг 2. Анализ запроса (LLM)</div>
+    <div class="phase-steps">
+      <div class="phase-step"><span class="step-num">4</span>Декомпозиция вопроса на подвопросы для поиска</div>
+      <div class="phase-step"><span class="step-num">5</span>Если базы не выбраны — определение подходящих по их описаниям</div>
+    </div>
+  </div>
+  <div class="arrow-row">&#8595;</div>
+
+  <div class="phase-group phase-3">
+    <div class="phase-title">Шаг 3. Гибридный поиск и ранжирование</div>
+    <div class="phase-steps">
+      <div class="phase-step"><span class="step-num">6</span>По каждому подвопросу: векторный поиск + BM25 <span class="note">(+ граф, если включён)</span></div>
+      <div class="phase-step"><span class="step-num">7</span>Слияние результатов и ранжирование <span class="note">(RRF); уточняющие подвопросы блока — пересечение (И)</span></div>
+      <div class="phase-step"><span class="step-num">8</span>Отбор наиболее релевантных чанков и суммаризаций</div>
+    </div>
+  </div>
+  <div class="arrow-row">&#8595;</div>
+
+  <div class="phase-group phase-4">
+    <div class="phase-title">Шаг 4. Формирование ответа</div>
+    <div class="phase-steps">
+      <div class="phase-step"><span class="step-num">9</span>Блоки по подвопросам: релевантные фрагменты с указанием источника</div>
+      <div class="phase-step"><span class="step-num">10</span>Ссылка на скачивание исходного файла документа</div>
+      <div class="phase-step"><span class="step-num">11</span>Ссылка на MD+IMAGES: открытие в браузере как HTML <span class="note">(санитизация)</span></div>
+    </div>
+  </div>
+</div>
+</body>
+</html>

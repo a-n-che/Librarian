@@ -1,0 +1,268 @@
+ПАКЕТ ПРОЕКТА «БИБЛИОТЕКАРЬ» — ПЕРЕНОСНОЙ АРХИВ
+================================================================
+Дата сборки: 03.12.2026 01:31 UTC
+Актуальность: ревизия пакетов от 02.12.2026 (сверка контрактов);
+  спецификация — версия 1.7, подэтапы С-0 1.3 / С-1 1.3 / С-2…С-14 1.1,
+  Стек 1.1, Бэкенд-ТЗ 1.1, схемы JSON Schema — ревизия 1.1, DDL — ревизия 1.1.
+Автопроверка: scripts/verify_start_artifacts.py — 330/330 проверок пройдено.
+
+СОДЕРЖИМОЕ И СТРУКТУРА
+----------------------------------------------------------------
+  Библиотекарь - пакет проекта/          — корневая папка архива
+  ├── download/                         — все материалы проекта:
+  │     README.md                       — карта документов, читать первым
+  │     Библиотекарь_требования…*.md    — спецификация (SRS, версия 1.7)
+  │     Библиотекарь_требования…*.docx/.pdf — выпуск Word/PDF по версии 1.1
+  │                                        от 25.11.2026 (переиздаются по запросу, Г-2)
+  │     Библиотекарь - UI*.md/.html      — UI: анализ, ТЗ, макет
+  │     Библиотекарь - Бэкенд ТЗ….md     — ТЗ AI-агента: этапы Б-0…Б-10
+  │     Библиотекарь - С-0…С-14 ….md     — документы 15 подэтапов сервера
+  │     Библиотекарь - Стек…             — пины версий (PyPI/Docker Hub)
+  │     openapi.yaml                     — контракт REST (50 операций)
+  │     ddl/001_init.sql                 — миграция метабазы PostgreSQL
+  │     schemas/*.schema.json            — 8 контрактов JSON Schema 2020-12
+  │     Библиотекарь - Интеграции….md    — справочник внешних систем
+  │     Библиотекарь_декомпозиция…/открытые_вопросы….md
+  ├── scripts/                           — скрипты генерации и проверки
+  │     verify_start_artifacts.py        — автопроверка пакета (главный)
+  │     verify_*.py, build_*, docx_*, ui_* — сборка и ревизия документов
+  └── .gitignore
+
+ПОРЯДОК ВОССТАНОВЛЕНИЯ
+----------------------------------------------------------------
+  1. Распаковать архив в любую папку (кодировка имён — UTF-8, флаг 0x800).
+  2. Читать первым: download/README.md — карта документов и их версии.
+  3. Автопроверка целостности: распаковав, выполнить из корня папки
+       python3 scripts/verify_start_artifacts.py
+     Ожидаемый результат: «Проверок пройдено: 330, провалено: 0».
+     Скрипт находит download/ относительно себя — расположение папки произвольно.
+  4. Зависимости валидатора: python3.12+, pyyaml, jsonschema (pip install).
+
+ПОЛНЫЙ СОСТАВ (путь, размер, sha256)
+----------------------------------------------------------------
+[./]
+  .gitignore
+            22 байт · sha256 a43d030ea79902a14c4c11a90e05e481355482708579d3e061f60a8e7787887b
+
+[download/]
+  README.md
+         18308 байт · sha256 2e177834c028eca59c6ed906bce93850c74228ee5c07a1a52ce0cc67d7338f4a
+  openapi.yaml
+         93174 байт · sha256 7214670793e9048e387f239af5e1d686714e644a4a5f2bc4382953bd126b1276
+  Библиотекарь - UI ТЗ и промпты для AI-агента.md   (версия 1.0)
+         80858 байт · sha256 d7d1d756e2780e83c32dd733de0d92dbb78c78a4d13346aaebf8434a654ccd69
+  Библиотекарь - UI анализ и предложения.md   (версия 1.1 (согласованная редакция))
+        100289 байт · sha256 5a130f6b8fe8e44d0ac654402becbe4cc791cb18840298bc16a58728f36e6fb0
+  Библиотекарь - Бэкенд ТЗ и промпты для AI-агента.md   (версия 1.1 (исправления по результатам сверки контрактов от 02.12.2026))
+         87261 байт · sha256 37a895e31eca398539dec309018ae0c55a674e4ea2ec8b6fdc70331c552b8028
+  Библиотекарь - Интеграции: приложения и компоненты.md   (версия 1.1)
+         28111 байт · sha256 ae89f3724d76eefb8776ba563886e2e44520fdd006a4c389a6974e2f270e6427
+  Библиотекарь - Макет UI.html
+        184926 байт · sha256 30baa1d406e2dd872a23c13e801c5aed7c4d48f53276bbe6d236f9a3133dade8
+  Библиотекарь - С-0. Общая архитектура и границы модулей.md   (версия 1.3)
+         45175 байт · sha256 a18a1bf4ddd7c961b90be39e001b9e26c57b443ddd9d866da9c9aaa890543af6
+  Библиотекарь - С-1. Модель данных (метабаза).md   (версия 1.3)
+         44816 байт · sha256 00fe4a7750db4395a5789d4cf4cb172de9d7960db086c90c81df4154a65d7058
+  Библиотекарь - С-10. Поиск.md   (версия 1.1)
+         25311 байт · sha256 a45a40c5cb3dcb7b1e1d33e80ad91180a34dd6100168764603951406a10e22f4
+  Библиотекарь - С-11. Шлюз моделей.md   (версия 1.0)
+         18516 байт · sha256 b45bb0998394619488166dfb0fd5833db2e126a1a9cfd680a223bcd307fbd49c
+  Библиотекарь - С-12. Документы - хранилище и отдача.md   (версия 1.1)
+         17471 байт · sha256 6a5a84aeb338d96259c5bcee3a6104ab580b851007ff66b31ed164efd6da3ffa
+  Библиотекарь - С-13. Аудит и журналы.md   (версия 1.1)
+         19908 байт · sha256 62262b872a742fa9204d4e66b4f4b4d70aea4433f03439f9a8e4e563fa44353a
+  Библиотекарь - С-14. Мониторинг и состояния.md   (версия 1.1)
+         18210 байт · sha256 429eea5f62daf4c407841f78babf84a9b5914e827bc2b6dbd7695983a3c3d9c3
+  Библиотекарь - С-2. REST API.md   (версия 1.1)
+         30711 байт · sha256 cfe1f9f3cb00e933a0f2c2bf9c3d780017e6466164d775ada55baad79446fe4b
+  Библиотекарь - С-3. Аутентификация и ACL.md   (версия 1.1)
+         24103 байт · sha256 c4e3bb0cae73bf8e1802889c73279444efb0c90c32550314c3c15cc88c03effa
+  Библиотекарь - С-4. MCP-сервер.md   (версия 1.0)
+         14591 байт · sha256 cc078b24d06638511add8c82d39b1ce8dd61d7fd2bdcda5d9b52477dd2c98739
+  Библиотекарь - С-5. Конфигурация.md   (версия 1.1)
+         26616 байт · sha256 36f514d7003efbde4400e880ed50965918ed9cab5e687745a8368c1ebaeb0bd0
+  Библиотекарь - С-6. Менеджер баз знаний.md   (версия 1.0)
+         22442 байт · sha256 5ac2ee6e7b17e37e2e76747fe9f939e2a71cbdb8426c4ec33d3f45c1c6f659b4
+  Библиотекарь - С-7. Оркестратор заданий.md   (версия 1.1)
+         21719 байт · sha256 78d9edf8dc1fdde375cb6ce46eb63d7f512474c67ce102cd4e6ba26dd9914d98
+  Библиотекарь - С-8. Конвейер конвертации.md   (версия 1.1)
+         24524 байт · sha256 0ac735c1e167c7c1d79859c8792c35d60fd003b464df8890929ef168d4e68d58
+  Библиотекарь - С-9. Индексатор.md   (версия 1.0)
+         19460 байт · sha256 b650a5e4f80fc6e825e27c330187114e437386c0ecf254177a9eaacfbe078b30
+  Библиотекарь - Сервер: разбивка на модули и подэтапы.md   (версия 1.2)
+         56388 байт · sha256 a5166adcfca5136f15c1b25d6cc5921840ece508ce34e1c33390808c4fc737ba
+  Библиотекарь - Стек бэкенда и версии.md   (версия 1.1 (сверка контрактов от 02.12.2026: рабочие пины, теги образов))
+         15686 байт · sha256 c3a078c7c144276c52decb3b45b18e2459c70f480c3493531a915337de101c41
+  Библиотекарь_декомпозиция_вопроса.md   (версия 1.1 (предложение принято заказчиком 28.11.2026))
+         30578 байт · sha256 c7ea14e0094b2ad2a7304979fc077beb43e81f3f70054810f5a9d8a2c34a7e04
+  Библиотекарь_открытые_вопросы.md
+         13265 байт · sha256 a1beebfeeb7b036c79d3c01b47625d089acb4e20b92f0568f95eb5cf41e206d8
+  Библиотекарь_требования_и_архитектура.docx
+        995308 байт · sha256 15b489d3b3315736c8a956badd257b8bed4c6d3ef57e106565631e414dd625a7
+  Библиотекарь_требования_и_архитектура.md   (версия 1.7 (правки по результатам сверки контрактов от 02.12.2026))
+        188522 байт · sha256 88936fb704d53ade855d769086eb34f2c88d66e896f31af3a01649edff2ad0f2
+  Библиотекарь_требования_и_архитектура.pdf
+       1512085 байт · sha256 8d17fe8a0d437c6a9ebc52955b2cce33fa10be99cb6922a15804da89f755560a
+
+[download/ddl/]
+  001_init.sql
+         26542 байт · sha256 1fddc0b75f2cfc7ff2b27f255d1fe74d3e2da451db72cca3701ca90d4257e8c0
+
+[download/schemas/]
+  README.md
+          7346 байт · sha256 d2e817f2f1d600d750378b53397ddddc145ab3cef1e9ff4e84bb8fe0b57cf2d6
+  answer_block.schema.json
+         13331 байт · sha256 9ff64beec2dce6c796c64b54782e1adfead174f434a93d840f22cea96799aad7
+  audit_event.schema.json
+          7141 байт · sha256 b999198afd1c4193dc25f6c0d64f29fce455b30055684fa3b1b8749de5de6f42
+  channel.schema.json
+          7023 байт · sha256 5dfbf50eb803d38af6216db87a12ef307353a4d9bfc802070e9f88b2e0fd3eb1
+  decomposition.schema.json
+         12132 байт · sha256 448fb821081cc35fc20c215a43ff39fe19fcc838a0ba0fe7d3e62329e45b9474
+  job.schema.json
+          9250 байт · sha256 0dfee871fa8dec31e5aa426f8b72fed270b51849e8f47a94767f4286e2c14b7f
+  job_progress.schema.json
+          7488 байт · sha256 5339bbfee4b19b7dc52d173725701a3bbbc7bd49eaa01ae5bfb35eafe80eef6f
+  principal.schema.json
+          7200 байт · sha256 f300429474e2a28cf7df4d4435c6eeeca6bec009d090cf061467c21470e552a8
+  settings.schema.json
+         15994 байт · sha256 bd90af7e6d6906225957bf056f181a62e5b78d5e571ff7ee0b9056e2a4e539dd
+
+[scripts/]
+  analyze_pdf.py
+          3130 байт · sha256 cf3c8ec2e554659d838f5338f37717b261345c467294046d1b6ce4908652ec0a
+  build_spec_md.sh
+           986 байт · sha256 97bfc5e627a794765a5ea6aef6222372fc6877760c49dd8589306f0c29acf836
+  build_ui_doc.py
+          9153 байт · sha256 055f0401d621f414487491eeeeb78f2daa76020d96ccd7d5d58417273c9f4cc1
+  check_md_tables.py
+          4209 байт · sha256 bed378c6780302cb847a6e863ab59e3567f4ce582061a0d97103179692ff7c09
+  docx_content_1.js
+         47149 байт · sha256 9c39135643d9b17d8e26baf086e770aea0dd50ccce5bdaba2ee14fa26f5a8925
+  docx_content_2.js
+         71039 байт · sha256 28526465b5ca5eec9b711ce4adeac47342e02923416220c6ab0a046068e71fb2
+  docx_content_3.js
+         52846 байт · sha256 bd73cd20460eee63ce6fd6f0ac9f60426d9f9c99d67894fb07b19ebc2fd22856
+  docx_lib.js
+         13815 байт · sha256 51899a9b543097162d1d2583c749466596bd1402861c11e54f198c4258bf8a8d
+  docx_to_md.py
+         12826 байт · sha256 0a34a286ec1daf6774dee030436bebf0ac541534bb55464cd55b0faf01322b71
+  generate_docx.js
+          6105 байт · sha256 4b55612323daea39d4524ac84be3cd51a412db6aa47a5b068ef118d927914d1a
+  make_project_zip.py
+         10431 байт · sha256 40ef2eeccc9791e6ce01c64bcb6f5e7aa78ff576335e067ebf3b08bbebc864a6
+  patch_docx.py
+          2853 байт · sha256 430b396031cf74ff875b0ea39195095544c0a63fe013d36a679fe4d545cc6a19
+  render_diagrams.py
+          1778 байт · sha256 1cd41a275609c00ac3fdf31f90f7cbef2a0c76dea6b8a21ce70ed9bca2aa7d52
+  ui_docs_sync.py
+         22672 байт · sha256 296fda72f15cb3525b6127eb4342948243d90aebc9daff32b1a4a951f5c82645
+  ui_mockup_ancestors.py
+          2180 байт · sha256 e48fe700a52db2e1604863cad4215b9ec160a133d0d7f3d009d23983c48614d1
+  ui_mockup_audit.py
+         10114 байт · sha256 7f3ad9519ef068bd38ad9dde1838b5a72729b80205f67b33bc7fb30da7423b4b
+  ui_mockup_boxes.py
+          4451 байт · sha256 21189b89e2b37912bcdfe932a4828b59a2a586f92856f98b184db445683f6d1f
+  ui_mockup_check.py
+          9510 байт · sha256 aaad569b31c58d679f1b68cfd14f3809cc9f594941d467954a459338982ca6c9
+  ui_mockup_div_balance.py
+          2086 байт · sha256 9c12a5d82dee7339ed1130d9956a709f9f8025b51bc42741b03c9824a5d495b6
+  ui_mockup_fix2.py
+          6910 байт · sha256 87500597a47af17f6d91d9c00a8ca65d28a865e5cbc5143f65f085ff5fa7d1d1
+  ui_mockup_fix3.py
+          6489 байт · sha256 e1f224c2d3dff83ff79ab5f7a819a2a15a07add2f56cd93bda3739cebe0d06b2
+  ui_mockup_fix4.py
+          4517 байт · sha256 4e1899300c7a525df057c13e52c0d4cd50ae29bb0819492474fbf8f458c2b4d0
+  ui_mockup_fix5_cabinets.py
+         15781 байт · sha256 fbd9ee11c6c64c3ca29df9ea3b9cfdc4522d165bb2086a0b6a3cebe1d66c9c6e
+  ui_mockup_fix5_search.py
+          4167 байт · sha256 45effdde0c9d0526c4bd941ae0f8c956dd950151fc52cb69e32dd054bb266918
+  ui_mockup_overflow_debug.py
+          1713 байт · sha256 c71ffd0a75a21e1029dca55bbc3ddfd308947cb116f4e38a368cad1c00bcf90f
+  ui_mockup_parse_debug.py
+          3175 байт · sha256 cf133a6c23b812682d221d90fcef02b9ec9be951db4c78207b515275c20bc11a
+  ui_mockup_shell.py
+          4622 байт · sha256 406cc56cf2f06f1202293e2f6d1757f1582052792afc444574008e0811516ba1
+  ui_mockup_vlm_review.py
+          2181 байт · sha256 3f499e069b5707f7b27d10ca9ff7aca988ba136fcf95a103a94491f36f328224
+  ui_palette_contrast.py
+          4836 байт · sha256 3c90e984acd79ed6401ac878a95070df0c334d27cb2b130c09f944201fcaa1e5
+  verify_agent_tz.py
+          4501 байт · sha256 a051120b26adcfd635f2d1d84dda5e6aec1eb66c113a4a0b3879afcc4bac9f06
+  verify_c0.py
+          5160 байт · sha256 1bb02990ecca5c39290db55d26f11090e4831019d2b4ca31513a7b8e4702260e
+  verify_c1.py
+          4771 байт · sha256 41462ffae659d87bc6bdae829ac8c528e3e1aa0c85a3bcca7d5101bc775b0141
+  verify_c2_c14.py
+         10252 байт · sha256 db97a52c82964e6799fec3e68d7d95954fbe3ff53cde24f562858b86f005675c
+  verify_decomp.py
+          4263 байт · sha256 291e717529e9976a7b5e00e71188e0aad32f9bef0b5607e10b4425e60f5102a2
+  verify_docx.py
+          3629 байт · sha256 e542425aef19add695123afef02b147084adbaa756fb093aadf25092338888a4
+  verify_integrations.py
+          6278 байт · sha256 39178914cf576b9938be1dc5c86f8dcffc99d575ab996e2a243efe8a343fda81
+  verify_md.py
+          7799 байт · sha256 03c12e28b2f6c3a136e9eea0fcba0b5d227d5ff65545e3035c5a780e89703077
+  verify_pdf_visual.py
+          6169 байт · sha256 6d2065ad70b6e3b6b17972560347aec6c40de46b122d810996754cfd05cbc716
+  verify_server_modules.py
+          5224 байт · sha256 d44afafde7e44ce4db448f41af7816796ca45b003bc2f65b7eea2b90fa182a25
+  verify_start_artifacts.py
+         25623 байт · sha256 ed95543f7fd1dfcf3de732e55279f7841e95249359f562ae49783eff641dc3c2
+
+[scripts/assets/]
+  architecture.png
+        356686 байт · sha256 94293a02814ffcc8cf482e5db97ad46f2e1cbe40aee998c05ea846000e8a081d
+  dims.json
+           171 байт · sha256 e026930851b217060916cbdbfa3a19ee68420a6c3fc8b3980b3dfdf33073fd06
+  pipeline.png
+        359336 байт · sha256 ae60c2572c9e26add7207070873ac7fac2616f89a432c49ecc0485d46d65a20c
+  preview_architecture.png
+        139634 байт · sha256 70e8df93cdea523062e98b916eaf40dc5fa7016e919eed5a485a115dff1ce5d8
+  preview_pipeline.png
+        207614 байт · sha256 ea406be4f22794394473875a725557be2fa64dfeacf4c86e52ed64d6945040e2
+  preview_search_flow.png
+        152281 байт · sha256 b59d513a8595f770c824b2419da1cf5a486fe3710184ac84c801a694dc7312dd
+  search_flow.png
+        261189 байт · sha256 c114bc7f43f3c58ec307c5e413a44a325ea6ea258727a3c088fecd86eb03a22f
+
+[scripts/assets/mermaid_check/]
+  d1.mmd
+          2248 байт · sha256 78be2c79232cf78d70bf40dd90bf11ce5c1526d5fcfcf2541f26035a63f4063b
+  d1.svg
+        209833 байт · sha256 16d6ee525a51306475decf16e2e4df0c1ecdb36a7f4e5aae2967bc78db5c1f4a
+  d2.mmd
+          2135 байт · sha256 de187aafeb7bd50c858b8f4ead93285dbe7769ab5a9bfea763c6e03914dacc40
+  d2.svg
+        213047 байт · sha256 5fab8a21186b1fcc7cd4fbaac635fb1c682566381837f8757815fd2dd93d64b4
+  d3.mmd
+          1504 байт · sha256 398d570e7474426ff439c1b83e93bcdb92a864c704b3a9015650bb7af5308bc0
+  d3.svg
+        208076 байт · sha256 54fd25eb311c80691de09daa0fdd97bd5b6013307ac0b133acbf1f583e6af33c
+
+[scripts/diagrams/]
+  architecture.html
+          7574 байт · sha256 825ea3f98abd4eb122dc410c965a7695172642bef5872556bb15485435b94323
+  pipeline.html
+          6693 байт · sha256 595d88a105c06a8c24691110698baf9d90eca66d7d1fe6a7fbd92257c2428145
+  search_flow.html
+          5424 байт · sha256 caf60d8b011837db5ef36a3c1fa19b1229a5b1b74b2fb953daed750a7f8d2256
+
+[scripts/ui_doc/]
+  01_overview.md   (версия 1.0 (согласованная редакция))
+         12139 байт · sha256 ebb54f90aae447c349bfbc239f41e90115327b24c497ebe660213c911484bb8c
+  02_shell_setup.md
+         15076 байт · sha256 b3707710127e03b91ff0e9696c4ae5757fe43cbd8db0353cf2b10d113f5dd9ff
+  03_search.md
+         19643 байт · sha256 3269e10d60e4ac8384b79a03e28fc9b1b52bcdba8d6cd84f357105c071abcd76
+  04_history_kbs_users.md
+         14948 байт · sha256 8ada7da6c088c36f9dd4d43536d3b44be6da515aa4bfca807a3c126ce835ae2b
+  05_settings_states_stack.md
+         16795 байт · sha256 034f9b3e91bf949041abd105e234100497eb39b69c5e8fa7712ea0ec9848ed4c
+  06_decisions.md
+         15542 байт · sha256 9363f6a2b4d1082573092e720b9d241595b76faf2a55596baae3ef3ab2b40dba
+
+ИТОГО: 102 файлов, 0.0 МиБ (6544782 байт)
+
+Контрольная сумма самого архива приведена в сообщении о передаче;
+для проверки целостности после распаковки используйте sha256 выше.

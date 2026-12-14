@@ -1,0 +1,256 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://librarian.local/schemas/principal.schema.json",
+  "title": "Принципал",
+  "description": "Контракт С-0 §5, поставщик С-3, потребители С-2, С-4, С-6, С-10, С-12. Вход: cookie-сессия, Authorization: Bearer или анонимный запрос; выход — объект принципала. Решение о допуске принимает только С-3 (метод can); сбой проверки — отказ, без исключений (fail secure, 7.1). Ревизия 1.1 от 02.12.2026 (сверка контрактов): инварианты kind выражены схемой (user ⇒ обязательны user_id/role/via и роль не null; anonymous ⇒ user_id/role null, via=none, session null); is_service обязателен; метод can вынесен в отдельный контракт can_decision (не $defs этого объекта) — кодогенерация создаёт оба типа.",
+  "type": "object",
+  "required": [
+    "kind",
+    "via",
+    "is_service",
+    "can_search_anonymously"
+  ],
+  "additionalProperties": false,
+  "properties": {
+    "kind": {
+      "enum": [
+        "user",
+        "anonymous"
+      ],
+      "description": "anonymous — отсутствие сессии и ключа: четвёртый вход того же конвейера проверки с «пустым» пользователем (7.3), не особый случай"
+    },
+    "user_id": {
+      "type": [
+        "string",
+        "null"
+      ],
+      "format": "uuid",
+      "description": "users.id (UUIDv7); null только для anonymous — инвариант проверяется схемой"
+    },
+    "username": {
+      "type": [
+        "string",
+        "null"
+      ]
+    },
+    "full_name": {
+      "type": [
+        "string",
+        "null"
+      ],
+      "description": "полное имя для списков доступа (UI 8.2)"
+    },
+    "role": {
+      "enum": [
+        "ADMIN",
+        "USER",
+        null
+      ],
+      "description": "null только для anonymous — инвариант проверяется схемой; отдельного типа «служебная запись» нет (решение от 02.12.2026)"
+    },
+    "is_service": {
+      "type": "boolean",
+      "description": "технический признак записи без веб-входа (MCP-агенты): логин/пароль никому не выдаются, вход только по ключу; в UI не отображается; обязателен в объекте (не опционален)"
+    },
+    "must_change_password": {
+      "type": "boolean",
+      "description": "флажок «Сменить при следующем входе»"
+    },
+    "session": {
+      "type": [
+        "object",
+        "null"
+      ],
+      "description": "метаданные сессии — только при входе по cookie (via=session); при via=key и anonymous — null",
+      "additionalProperties": false,
+      "properties": {
+        "issued_at": {
+          "type": "string",
+          "format": "date-time"
+        },
+        "remember": {
+          "type": "boolean",
+          "description": "«Запомнить меня» — 30 дней вместо 12 часов"
+        }
+      }
+    },
+    "via": {
+      "enum": [
+        "session",
+        "key",
+        "none"
+      ],
+      "description": "как аутентифицирован: cookie-сессия / ключ API / аноним; anonymous ⇒ none — инвариант проверяется схемой"
+    },
+    "can_search_anonymously": {
+      "type": "boolean",
+      "description": "глобальный выключатель поиска без входа (security.allow_anonymous_search) — учитывается при kind=anonymous"
+    }
+  },
+  "allOf": [
+    {
+      "$comment": "kind=user: идентификатор, роль и канал обязательны; роль не null; сессия — только при session",
+      "if": {
+        "properties": {
+          "kind": {
+            "const": "user"
+          }
+        },
+        "required": [
+          "kind"
+        ]
+      },
+      "then": {
+        "required": [
+          "user_id",
+          "role",
+          "via"
+        ],
+        "properties": {
+          "user_id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "role": {
+            "enum": [
+              "ADMIN",
+              "USER"
+            ]
+          },
+          "via": {
+            "enum": [
+              "session",
+              "key"
+            ]
+          }
+        }
+      }
+    },
+    {
+      "$comment": "kind=anonymous: пустой пользователь, без роли и сессии, канал none",
+      "if": {
+        "properties": {
+          "kind": {
+            "const": "anonymous"
+          }
+        },
+        "required": [
+          "kind"
+        ]
+      },
+      "then": {
+        "required": [
+          "user_id",
+          "role",
+          "via"
+        ],
+        "properties": {
+          "user_id": {
+            "type": "null"
+          },
+          "username": {
+            "type": "null"
+          },
+          "full_name": {
+            "type": "null"
+          },
+          "role": {
+            "type": "null"
+          },
+          "session": {
+            "type": "null"
+          },
+          "via": {
+            "const": "none"
+          }
+        }
+      }
+    },
+    {
+      "$comment": "сессия — только при входе cookie",
+      "if": {
+        "properties": {
+          "via": {
+            "not": {
+              "const": "session"
+            }
+          }
+        },
+        "required": [
+          "via"
+        ]
+      },
+      "then": {
+        "properties": {
+          "session": {
+            "type": "null"
+          }
+        }
+      }
+    }
+  ],
+  "$defs": {
+    "can_decision": {
+      "$schema": "https://json-schema.org/draft/2020-12/schema",
+      "title": "Решение can(kb_id)",
+      "description": "Отдельный контракт (не поле принципала): результат метода can(kb_id) модуля С-3. Допуск к базе — is_public базы или запись в kb_permissions. Любое исключение при проверке — отказ (allowed=false), включая анонима при недоступной метабазе (fail secure, С-3 §5). Кодогенерация создаёт тип CanDecision рядом с Principal.",
+      "type": "object",
+      "required": [
+        "kb_id",
+        "allowed"
+      ],
+      "additionalProperties": false,
+      "properties": {
+        "kb_id": {
+          "type": "string",
+          "format": "uuid"
+        },
+        "allowed": {
+          "type": "boolean",
+          "description": "false при любом сбое проверки — fail secure"
+        }
+      }
+    }
+  },
+  "examples": [
+    {
+      "kind": "user",
+      "user_id": "0192f0a1-0000-7000-8000-000000000001",
+      "username": "ivanov",
+      "full_name": "Иванов И. И.",
+      "role": "USER",
+      "is_service": false,
+      "must_change_password": false,
+      "session": {
+        "issued_at": "2026-12-02T09:00:00Z",
+        "remember": false
+      },
+      "via": "session",
+      "can_search_anonymously": true
+    },
+    {
+      "kind": "user",
+      "user_id": "0192f0a1-0000-7000-8000-000000000002",
+      "username": "mcp_bot",
+      "full_name": "mcp_bot",
+      "role": "USER",
+      "is_service": true,
+      "must_change_password": false,
+      "session": null,
+      "via": "key",
+      "can_search_anonymously": true
+    },
+    {
+      "kind": "anonymous",
+      "user_id": null,
+      "username": null,
+      "full_name": null,
+      "role": null,
+      "is_service": false,
+      "must_change_password": false,
+      "session": null,
+      "via": "none",
+      "can_search_anonymously": true
+    }
+  ]
+}

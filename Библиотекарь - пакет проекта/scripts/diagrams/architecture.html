@@ -1,0 +1,115 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+<meta charset="UTF-8">
+<style>
+  * { margin: 0; padding: 0; box-sizing: border-box; }
+  :root {
+    --text: #111827; --text-sub: #6B7280; --border: #E5E7EB;
+    --connector: #94A3B8;
+  }
+  body {
+    font-family: 'Liberation Sans', 'DejaVu Sans', 'PT Sans', sans-serif;
+    background: #FFFFFF; color: var(--text);
+    -webkit-font-smoothing: antialiased;
+  }
+  #root { width: fit-content; min-width: 820px; margin: 0 auto; padding: 42px 40px; background: #FFFFFF; }
+
+  .flow-title { font-size: 24px; font-weight: 700; color: #1E293B; text-align: center; margin-bottom: 6px; }
+  .flow-subtitle { font-size: 13.5px; color: var(--text-sub); text-align: center; margin-bottom: 30px; }
+
+  .layer {
+    background: #F8FAFC; border: 1px solid #E2E8F0; border-radius: 12px;
+    padding: 16px 18px 18px; margin: 0;
+  }
+  .layer-title {
+    font-size: 19px; font-weight: 700; padding: 8px 14px;
+    border-radius: 8px; margin-bottom: 14px;
+  }
+  .layer-cards { display: flex; flex-wrap: wrap; gap: 12px; }
+  .card {
+    background: #FFFFFF; border: 1.5px solid #CBD5E1; border-radius: 9px;
+    padding: 10px 13px; flex: 1 1 230px; min-width: 210px; max-width: 320px;
+    box-shadow: 0 1px 2px rgba(15,23,42,0.05);
+  }
+  .card .c-title { font-size: 15.5px; font-weight: 700; color: #1E3A5F; line-height: 1.3; }
+  .card .c-desc { font-size: 13px; color: var(--text-sub); margin-top: 4px; line-height: 1.45; }
+  .card.optional { border-style: dashed; border-color: #94A3B8; }
+  .card.optional .c-title::after { content: " (опция)"; font-weight: 400; color: #94A3B8; font-size: 12px; }
+  .card.ext { border-color: #D8CFC4; background: #FDFAF6; }
+  .card.ext .c-title { color: #7A5C3A; }
+
+  .arrow-row {
+    display: flex; align-items: center; justify-content: center; gap: 10px;
+    margin: 7px 0;
+  }
+  .arrow-row .a { color: var(--connector); font-size: 22px; line-height: 1; }
+  .arrow-row .a-label { font-size: 12.5px; color: var(--text-sub); }
+
+  /* Схема B (5 слоёв): нейтральный серый + синий акцент */
+  .l1 .layer-title { background: #F1F5F9; color: #334155; border-left: 4px solid #94A3B8; }
+  .l2 .layer-title { background: #E8EDF3; color: #2D4156; border-left: 4px solid #7B8FA3; }
+  .l3 .layer-title { background: #E2E8F0; color: #283C52; border-left: 4px solid #6B809A; }
+  .l4 .layer-title { background: #DAE1EB; color: #23364D; border-left: 4px solid #5B7590; }
+  .l5 .layer-title { background: #D2DAE5; color: #1E3048; border-left: 4px solid #4B6A87; }
+</style>
+</head>
+<body>
+<div id="root">
+  <div class="flow-title">Общая архитектура приложения «Библиотекарь»</div>
+  <div class="flow-subtitle">Пять уровней: клиенты, интеграции, приложение, асинхронная обработка, хранилища</div>
+
+  <div class="layer l1">
+    <div class="layer-title">1. Клиенты</div>
+    <div class="layer-cards">
+      <div class="card"><div class="c-title">Веб-браузер</div><div class="c-desc">веб-интерфейс: поиск, создание БЗ, администрирование</div></div>
+      <div class="card"><div class="c-title">MCP-клиент</div><div class="c-desc">IDE и ИИ-агенты, подключённые к MCP-серверу по ключу</div></div>
+      <div class="card"><div class="c-title">REST-клиенты</div><div class="c-desc">скрипты и интеграции, доступ по API-ключу</div></div>
+    </div>
+  </div>
+  <div class="arrow-row"><span class="a">&#8595;</span><span class="a-label">HTTPS, сессия или API-ключ</span></div>
+
+  <div class="layer l2">
+    <div class="layer-title">2. Доступ и интеграции</div>
+    <div class="layer-cards">
+      <div class="card"><div class="c-title">REST API</div><div class="c-desc">единая точка входа UI и внешних клиентов</div></div>
+      <div class="card"><div class="c-title">MCP-сервер</div><div class="c-desc">инструменты поиска для ИИ-агентов</div></div>
+      <div class="card"><div class="c-title">Аутентификация и ACL</div><div class="c-desc">сессии, ключи, роли, права на базы знаний</div></div>
+    </div>
+  </div>
+  <div class="arrow-row"><span class="a">&#8595;</span><span class="a-label">авторизованные вызовы</span></div>
+
+  <div class="layer l3">
+    <div class="layer-title">3. Приложение (синхронная логика)</div>
+    <div class="layer-cards">
+      <div class="card"><div class="c-title">Менеджер баз знаний</div><div class="c-desc">создание, настройки, источники, пересканирование</div></div>
+      <div class="card"><div class="c-title">Оркестратор поиска</div><div class="c-desc">декомпозиция запроса, гибридный поиск, ранжирование</div></div>
+      <div class="card"><div class="c-title">Просмотрщик документов</div><div class="c-desc">md.zip &#8594; HTML с санитизацией для браузера</div></div>
+    </div>
+  </div>
+  <div class="arrow-row"><span class="a">&#8595;</span><span class="a-label">постановка задач, статусы</span></div>
+
+  <div class="layer l4">
+    <div class="layer-title">4. Асинхронная обработка</div>
+    <div class="layer-cards">
+      <div class="card"><div class="c-title">Очередь задач</div><div class="c-desc">планирование, ретраи, прогресс, лимиты параллелизма</div></div>
+      <div class="card"><div class="c-title">Воркеры конвертации</div><div class="c-desc">изолированные контейнеры: pandoc, Docling или MinerU, OCRmyPDF, ddjvu</div></div>
+      <div class="card"><div class="c-title">Индексатор</div><div class="c-desc">чанкинг, эмбеддинги, BM25, суммаризация, граф</div></div>
+    </div>
+  </div>
+  <div class="arrow-row"><span class="a">&#8595;</span><span class="a-label">чтение и запись</span></div>
+
+  <div class="layer l5">
+    <div class="layer-title">5. Хранилища</div>
+    <div class="layer-cards">
+      <div class="card"><div class="c-title">PostgreSQL</div><div class="c-desc">пользователи, БЗ, документы, чанки, задачи, аудит</div></div>
+      <div class="card"><div class="c-title">Векторная БД (Qdrant)</div><div class="c-desc">эмбеддинги чанков и суммаризаций</div></div>
+      <div class="card"><div class="c-title">Полнотекстовый индекс (OpenSearch)</div><div class="c-desc">BM25 с морфологией (рус./англ.)</div></div>
+      <div class="card optional"><div class="c-title">Графовая БД</div><div class="c-desc">сущности и связи документов</div></div>
+      <div class="card"><div class="c-title">Файловое хранилище</div><div class="c-desc">архивы md.zip результатов конвертации</div></div>
+      <div class="card ext"><div class="c-title">Исходные папки</div><div class="c-desc">«единая точка входа», подключается только для чтения</div></div>
+    </div>
+  </div>
+</div>
+</body>
+</html>

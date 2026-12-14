@@ -1,0 +1,102 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+<meta charset="UTF-8">
+<style>
+  * { margin: 0; padding: 0; box-sizing: border-box; }
+  :root {
+    --text: #111827; --text-sub: #6B7280; --border: #E5E7EB; --connector: #94A3B8;
+  }
+  body {
+    font-family: 'Liberation Sans', 'DejaVu Sans', 'PT Sans', sans-serif;
+    background: #FFFFFF; color: var(--text); -webkit-font-smoothing: antialiased;
+  }
+  #root { width: fit-content; min-width: 820px; max-width: 880px; margin: 0 auto; padding: 42px 40px; background: #FFFFFF; }
+
+  .flow-title { font-size: 24px; font-weight: 700; color: #1E293B; text-align: center; margin-bottom: 6px; }
+  .flow-subtitle { font-size: 13.5px; color: var(--text-sub); text-align: center; margin-bottom: 28px; }
+
+  .phase-group { background: #F8FAFC; border-radius: 12px; padding: 18px 20px; }
+  .phase-title { font-size: 19px; font-weight: 700; padding: 8px 14px; border-radius: 8px; margin-bottom: 14px; }
+  .phase-steps { display: flex; flex-direction: column; gap: 9px; padding-left: 10px; }
+  .phase-step {
+    font-size: 15.5px; color: var(--text); padding: 9px 14px; background: #FFFFFF;
+    border-radius: 7px; border: 1px solid var(--border); line-height: 1.45;
+  }
+  .phase-step .step-num {
+    display: inline-block; width: 24px; height: 24px; line-height: 24px; text-align: center;
+    border-radius: 50%; font-size: 13px; font-weight: 700; margin-right: 9px;
+  }
+  .phase-step .note { color: var(--text-sub); font-size: 13px; }
+
+  .arrow-row { text-align: center; color: var(--connector); font-size: 24px; margin: 7px 0; line-height: 1; }
+
+  /* Схема B: нейтральная база + синий акцент (5 фаз) */
+  .phase-1 .phase-title { background: #F8FAFC; color: #334155; border-left: 4px solid #94A3B8; }
+  .phase-1 .step-num { background: #F1F5F9; color: #475569; }
+  .phase-2 .phase-title { background: #F1F5F9; color: #334155; border-left: 4px solid #7B8FA3; }
+  .phase-2 .step-num { background: #E2E8F0; color: #475569; }
+  .phase-3 .phase-title { background: #E8EDF3; color: #2D4156; border-left: 4px solid #6B809A; }
+  .phase-3 .step-num { background: #DBEAFE; color: #2D4156; }
+  .phase-4 .phase-title { background: #E2E8F0; color: #283C52; border-left: 4px solid #5B7590; }
+  .phase-4 .step-num { background: #D0D9E4; color: #283C52; }
+  .phase-5 .phase-title { background: #DAE1EB; color: #23364D; border-left: 4px solid #4B6A87; }
+  .phase-5 .step-num { background: #C7D2E0; color: #23364D; }
+</style>
+</head>
+<body>
+<div id="root">
+  <div class="flow-title">Конвейер загрузки и индексации базы знаний</div>
+  <div class="flow-subtitle">От указания папки-источника до готовности базы знаний к поиску</div>
+
+  <div class="phase-group phase-1">
+    <div class="phase-title">Этап 1. Регистрация базы знаний</div>
+    <div class="phase-steps">
+      <div class="phase-step"><span class="step-num">1</span>Указать источник: полный путь на сервере или подпапку из «единой точки входа»</div>
+      <div class="phase-step"><span class="step-num">2</span>Задать имя, описание, список доступа (пользователи и ключи)</div>
+      <div class="phase-step"><span class="step-num">3</span>Выбрать типы индексов <span class="note">(векторный, BM25, суммаризированный, граф)</span> и параметры чанкинга</div>
+    </div>
+  </div>
+  <div class="arrow-row">&#8595;</div>
+
+  <div class="phase-group phase-2">
+    <div class="phase-title">Этап 2. Сканирование и конвертация</div>
+    <div class="phase-steps">
+      <div class="phase-step"><span class="step-num">4</span>Рекурсивный обход источника; исчезнувшие файлы помечаются на удаление <span class="note">(только при доступном источнике)</span></div>
+      <div class="phase-step"><span class="step-num">5</span>Определить формат и маршрут конвертации <span class="note">MD и MD.ZIP принимаются без конвертации</span></div>
+      <div class="phase-step"><span class="step-num">6</span>Для сканов PDF — OCR <span class="note">(rus+eng)</span>, затем извлечение текста и структуры</div>
+      <div class="phase-step"><span class="step-num">7</span>Сформировать Markdown и извлечь изображения со ссылками на них</div>
+    </div>
+  </div>
+  <div class="arrow-row">&#8595;</div>
+
+  <div class="phase-group phase-3">
+    <div class="phase-title">Этап 3. Упаковка и чанкинг</div>
+    <div class="phase-steps">
+      <div class="phase-step"><span class="step-num">8</span>Собрать MD и изображения в единый ZIP <span class="note">fileName.ext.md.zip, атомарная запись</span></div>
+      <div class="phase-step"><span class="step-num">9</span>Зафиксировать метаданные документа: исходный путь, чексумма, архив</div>
+      <div class="phase-step"><span class="step-num">10</span>Разбить Markdown на чанки по настройкам базы знаний</div>
+    </div>
+  </div>
+  <div class="arrow-row">&#8595;</div>
+
+  <div class="phase-group phase-4">
+    <div class="phase-title">Этап 4. Индексация</div>
+    <div class="phase-steps">
+      <div class="phase-step"><span class="step-num">11</span>Эмбеддинги чанков &#8594; векторная база</div>
+      <div class="phase-step"><span class="step-num">12</span>Тексты чанков &#8594; полнотекстовый индекс BM25</div>
+      <div class="phase-step"><span class="step-num">13</span>Опционально: иерархическая суммаризация разделов и граф связей</div>
+    </div>
+  </div>
+  <div class="arrow-row">&#8595;</div>
+
+  <div class="phase-group phase-5">
+    <div class="phase-title">Этап 5. Готовность к поиску</div>
+    <div class="phase-steps">
+      <div class="phase-step"><span class="step-num">14</span>База знаний доступна в веб-интерфейсе, REST API и MCP</div>
+      <div class="phase-step"><span class="step-num">15</span>Статусы, прогресс и ошибки загрузки видны администратору в UI</div>
+    </div>
+  </div>
+</div>
+</body>
+</html>

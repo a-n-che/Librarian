@@ -1,0 +1,3 @@
+# Search service and index worker. Linux x86_64, CPython 3.12, CPU.
+# Isolated conversion environments are selected in the Dockerfile.
+-r requirements/models.txt

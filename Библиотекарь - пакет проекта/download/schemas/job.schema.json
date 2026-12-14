@@ -1,0 +1,168 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://librarian.local/schemas/job.schema.json",
+  "title": "Задание",
+  "description": "Контракт С-0 §5, поставщик С-7, потребители С-6, С-8, С-9, С-13. Ставится планировщиком в app транзакционно с бизнес-операцией (смена статуса БЗ + задание — атомарно); воркеры берут из очередей Valkey (convert/index/cleanup) с acks_late. Ревизия 1.1 от 02.12.2026 (сверка контрактов): схема соответствует СТРОКЕ таблицы jobs (С-1, таблица 10, ревизия 1.1): kb_id и document_id — отдельные поля верхнего уровня (как колонки, без FK; при удалении сущности обнуляются приложением), payload — только параметры задания; progress — счётчики (не полное событие прогресса: состав — job_progress.schema.json, счётчики для jobs.progress); для CLEANUP_* ни kb_id, ни settings_snapshot не нужны — очистка идёт в app по датам, payload пуст. Аренда: Redis/Valkey не имеет продлеваемого lease — используется visibility_timeout брокера, продолжительность задания ограничена pipeline.time_per_file_s, живость воркера — heartbeat-ключом (С-7 таблица 5, ревизия 1.1).",
+  "type": "object",
+  "required": ["type", "payload", "priority", "idempotency_key", "status", "retries", "max_retries", "run_after"],
+  "additionalProperties": false,
+  "properties": {
+    "type": {
+      "enum": [
+        "SCAN_KB", "CONVERT_FILE", "INDEX_KB", "REINDEX_KB", "REPROCESS_FILE",
+        "CLEANUP_HISTORY", "CLEANUP_AUDIT", "CLEANUP_JOBS", "CLEANUP_ERRORS",
+        "CLEANUP_METRICS", "CLEANUP_INDEX_ORPHANS"
+      ],
+      "description": "реестр типов закрыт (С-1 таблица 10); новый тип — ревизия С-7"
+    },
+    "payload": {
+      "type": "object",
+      "additionalProperties": true,
+      "description": "ТОЛЬКО параметры задания. Для конвейерных заданий (SCAN_KB, CONVERT_FILE, INDEX_KB, REINDEX_KB, REPROCESS_FILE) включает settings_snapshot — снимок ключей pipeline.* на момент постановки (воркеры конвертации метабазу не читают, С-0 §4): max_file_size_mb, max_unpacked_mb, time_per_file_s, concurrency, ocr_languages, chunking.*. Для CLEANUP_* payload пуст ({}) — очистка выполняется в app, ей нужны только тип и дата в ключе. kb_id/document_id сюда НЕ входят — они поля верхнего уровня"
+    },
+    "kb_id": {
+      "type": ["string", "null"],
+      "format": "uuid",
+      "description": "КОЛОНКА jobs (без FK): задаётся при постановке; обнуляется приложением при удалении БЗ (задание переживает удаление строки); null для CLEANUP_HISTORY/AUDIT/JOBS/ERRORS/METRICS и после удаления сущности"
+    },
+    "document_id": {
+      "type": ["string", "null"],
+      "format": "uuid",
+      "description": "КОЛОНКА jobs (без FK): для CONVERT_FILE и REPROCESS_FILE; обнуляется при удалении документа"
+    },
+    "queue": {
+      "enum": ["convert", "index", "cleanup"],
+      "description": "очередь по типу (С-7, таблица 3)"
+    },
+    "priority": {
+      "type": "integer",
+      "minimum": 0,
+      "maximum": 99,
+      "description": "меньше — раньше; фактические значения 4–9: индексация 4, скан/конвертация 5, переобработка 6, очистка орфанов 7, очистка 9"
+    },
+    "idempotency_key": {
+      "type": "string",
+      "minLength": 1,
+      "maxLength": 200,
+      "description": "повторная постановка — конфликт, не дубль (FR-15). Форматы (С-7 таблица 4, ревизия 1.1): scan:kb:{kb_id}:run:{n}; convert:doc:{document_id}:{checksum}; index:kb:{kb_id}:run:{n}; reindex:kb:{kb_id}:{reason}:{n}; reprocess:err:{error_id}:{n}; cleanup:{type}:{date}; cleanup:idx:{kb_id|list}"
+    },
+    "status": {
+      "enum": ["QUEUED", "RUNNING", "SUCCEEDED", "FAILED", "CANCELLED"],
+      "description": "FAILED → QUEUED при retries < max_retries с переносом run_after; CANCELLED — снятие при удалении БЗ (С-1 таблица 17)"
+    },
+    "retries": { "type": "integer", "minimum": 0 },
+    "max_retries": {
+      "type": "integer",
+      "minimum": 0,
+      "maximum": 10,
+      "default": 3,
+      "description": "после исчерпания — FAILED + событие в журнал ошибок конвейера"
+    },
+    "run_after": {
+      "type": "string",
+      "format": "date-time",
+      "description": "до этого момента задание не выбирается (частичный индекс С-1); ретраи — нарастающая задержка 30 с × 2^попытка (30/60/120)"
+    },
+    "progress": {
+      "type": ["object", "null"],
+      "description": "СЧЁТЧИКИ прогона для jobs.progress (С-1, С-7) — не событие SSE: {added, changed, removed, errors, skipped}; null до начала исполнения. События прогресса для SSE (kb.stage/kb.progress/kb.file/kb.done) — отдельный контракт job_progress.schema.json; воркер конвертации публикует их через брокер, планировщик пишет счётчики сюда",
+      "additionalProperties": false,
+      "properties": {
+        "added": { "type": "integer", "minimum": 0 },
+        "changed": { "type": "integer", "minimum": 0 },
+        "removed": { "type": "integer", "minimum": 0 },
+        "errors": { "type": "integer", "minimum": 0 },
+        "skipped": { "type": "integer", "minimum": 0 }
+      },
+      "required": ["added", "changed", "removed", "errors"]
+    },
+    "error": {
+      "type": ["string", "null"],
+      "description": "причина отказа для журнала"
+    },
+    "started_at": { "type": ["string", "null"], "format": "date-time" },
+    "finished_at": { "type": ["string", "null"], "format": "date-time" }
+  },
+  "allOf": [
+    {
+      "$comment": "конвейерным заданиям нужны снимок настроек и БЗ; очистке метабазы/метрик — нет",
+      "if": {
+        "properties": {
+          "type": { "enum": ["SCAN_KB", "CONVERT_FILE", "INDEX_KB", "REINDEX_KB", "REPROCESS_FILE"] }
+        },
+        "required": ["type"]
+      },
+      "then": {
+        "properties": {
+          "payload": { "required": ["settings_snapshot"] },
+          "kb_id": { "type": "string", "format": "uuid" }
+        }
+      }
+    },
+    {
+      "$comment": "очистка — без БЗ и без снимка",
+      "if": {
+        "properties": {
+          "type": { "enum": ["CLEANUP_HISTORY", "CLEANUP_AUDIT", "CLEANUP_JOBS", "CLEANUP_ERRORS", "CLEANUP_METRICS"] }
+        },
+        "required": ["type"]
+      },
+      "then": {
+        "properties": {
+          "kb_id": { "type": "null" },
+          "document_id": { "type": "null" }
+        }
+      }
+    },
+    {
+      "$comment": "CONVERT_FILE и REPROCESS_FILE работают с документом",
+      "if": {
+        "properties": { "type": { "enum": ["CONVERT_FILE", "REPROCESS_FILE"] } },
+        "required": ["type"]
+      },
+      "then": {
+        "properties": { "document_id": { "type": "string", "format": "uuid" } }
+      }
+    }
+  ],
+  "examples": [
+    {
+      "type": "CONVERT_FILE",
+      "payload": {
+        "settings_snapshot": {
+          "pipeline.max_file_size_mb": 512,
+          "pipeline.max_unpacked_mb": 2048,
+          "pipeline.time_per_file_s": 600,
+          "pipeline.concurrency": 2,
+          "pipeline.ocr_languages": ["rus", "eng"]
+        }
+      },
+      "kb_id": "0192f0a1-0000-7000-8000-00000000000a",
+      "document_id": "0192f0a1-0000-7000-8000-00000000000b",
+      "queue": "convert",
+      "priority": 5,
+      "idempotency_key": "convert:doc:0192f0a1-0000-7000-8000-00000000000b:sha256-abc123",
+      "status": "QUEUED",
+      "retries": 0,
+      "max_retries": 3,
+      "run_after": "2026-12-02T09:00:00Z",
+      "progress": null,
+      "error": null
+    },
+    {
+      "type": "CLEANUP_HISTORY",
+      "payload": {},
+      "kb_id": null,
+      "document_id": null,
+      "queue": "cleanup",
+      "priority": 9,
+      "idempotency_key": "cleanup:history:2026-12-02",
+      "status": "QUEUED",
+      "retries": 0,
+      "max_retries": 3,
+      "run_after": "2026-12-03T03:00:00Z",
+      "progress": null,
+      "error": null
+    }
+  ]
+}

@@ -1,0 +1,13 @@
+.env
+.env.install-*
+.env.before-model-settings
+.qa/
+.venv/
+.pytest_cache/
+.ruff_cache/
+__pycache__/
+*.py[cod]
+node_modules/
+dist/
+coverage/
+.coverage

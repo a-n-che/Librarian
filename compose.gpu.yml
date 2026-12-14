@@ -1,0 +1,21 @@
+x-gpu: &gpu
+  resources:
+    reservations:
+      devices:
+        - driver: nvidia
+          count: all
+          capabilities: [gpu]
+
+services:
+  librarian-app:
+    build:
+      args: {SEARCH_LOCK: models-cuda.txt}
+    deploy: *gpu
+  librarian-index:
+    build:
+      args: {SEARCH_LOCK: models-cuda.txt}
+    deploy: *gpu
+  librarian-convert:
+    build:
+      args: {DOCLING_LOCK: docling-cuda.txt}
+    deploy: *gpu
